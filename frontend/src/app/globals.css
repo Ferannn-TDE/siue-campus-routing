@@ -20,6 +20,9 @@
   --frontier: #e3a22f;
   --unvisited: #b8bec6;
   --focus: #2e6db4;
+  /* Chart series (validated for CVD separation and contrast on --surface) */
+  --series-1: #2e6db4;
+  --series-2: #b5651d;
   color-scheme: light;
 }
 
@@ -34,6 +37,8 @@
   --frontier: #f0b44c;
   --unvisited: #4a5563;
   --focus: #8cb8ec;
+  --series-1: #5b9be0;
+  --series-2: #d0864a;
   color-scheme: dark;
 }
 

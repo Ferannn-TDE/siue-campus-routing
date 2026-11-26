@@ -1,20 +1,42 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Github, Info, X } from 'lucide-react';
 
 const REPO_URL = 'https://github.com/Ferannn-TDE/siue-campus-routing';
 
 export default function TopBar() {
   const [showInfo, setShowInfo] = useState(false);
+  const pathname = usePathname();
 
   return (
     <header className="h-14 shrink-0 border-b border-line bg-surface">
       <div className="h-full px-4 flex items-center gap-6">
-        <div className="flex items-center gap-2.5">
+        <Link href="/" className="flex items-center gap-2.5">
           <RouteGlyph />
-          <span className="font-semibold tracking-tight">SIUE Campus Routing</span>
-        </div>
+          <span className="font-semibold tracking-tight hidden sm:inline">SIUE Campus Routing</span>
+        </Link>
+
+        <nav aria-label="Main" className="flex items-center gap-1 text-sm">
+          {[
+            { href: '/', label: 'Map' },
+            { href: '/insights', label: 'Insights' },
+          ].map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`px-2.5 py-1 rounded-md ${active ? 'bg-paper text-ink font-medium' : 'text-muted hover:text-ink'}`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
         <div className="ml-auto flex items-center gap-1">
           <IconButton label="About this project" onClick={() => setShowInfo(true)}>
