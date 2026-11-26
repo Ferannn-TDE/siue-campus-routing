@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Public_Sans } from 'next/font/google';
 import 'leaflet/dist/leaflet.css';
 import './globals.css';
+import { THEME_BOOT_SCRIPT } from '@/lib/theme';
 
 const publicSans = Public_Sans({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
@@ -18,7 +19,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={publicSans.variable}>
+    // data-theme is set by the boot script before React hydrates.
+    <html lang="en" className={publicSans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

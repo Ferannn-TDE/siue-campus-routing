@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { AlgorithmStep, FloydWarshallTrace, Node } from '@/types';
 import { stepState } from '@/lib/steps';
 import { matrixAt, maxDistance } from '@/lib/heatmap';
+import { useTheme } from '@/lib/useTheme';
 
 interface StatePanelProps {
   algorithm: 'dijkstra' | 'floydWarshall';
@@ -151,6 +152,7 @@ function FloydState({
   startId: string | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { theme } = useTheme();
   const [hover, setHover] = useState<{ i: number; j: number } | null>(null);
 
   const n = trace?.nodes.length ?? 0;
@@ -166,7 +168,7 @@ function FloydState({
     if (!canvas || !matrix) return;
     const css = getComputedStyle(document.documentElement);
     const v = (name: string) => css.getPropertyValue(name).trim();
-    const dark = document.documentElement.dataset.theme === 'dark';
+    const dark = theme === 'dark';
     const near = dark ? '#cfe0f5' : '#173f6e';
     const far = dark ? '#22324a' : '#e4ecf6';
 
@@ -195,7 +197,7 @@ function FloydState({
       ctx.strokeStyle = v('--route');
       ctx.strokeRect(0.75, startIdx * CELL + 0.75, n * CELL - 1.5, CELL - 1.5);
     }
-  }, [matrix, n, max, kIdx, startIdx]);
+  }, [matrix, n, max, kIdx, startIdx, theme]);
 
   if (error) return <p className="text-sm text-route">{error}</p>;
   if (!trace || !matrix) {
@@ -230,7 +232,7 @@ function FloydState({
           ? `${names.get(trace.nodes[hover.i])} → ${names.get(trace.nodes[hover.j])}: ${
               hovered !== null && hovered >= 0 ? `${hovered.toFixed(1)} m` : 'no path yet'
             }`
-          : 'Hover a cell to read one distance. Darker is shorter; grey cells have no path yet.'}
+          : `Hover a cell to read one distance. ${theme === 'dark' ? 'Brighter' : 'Darker'} is shorter; grey cells have no path yet.`}
       </p>
       <ul className="space-y-1 text-xs text-muted">
         <li className="flex items-center gap-2">

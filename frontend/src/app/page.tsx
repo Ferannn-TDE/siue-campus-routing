@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { stepState } from '@/lib/steps';
 import { usePlayback } from '@/lib/usePlayback';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useTheme } from '@/lib/useTheme';
 import { DEFAULT_ALGORITHM, DEFAULT_PREFERENCES, parseUrlState, serializeUrlState } from '@/lib/urlState';
 import { Check, Link2 } from 'lucide-react';
 import { retryUntil } from '@/lib/retry';
@@ -36,6 +37,7 @@ function preferencesActive(p: RoutePreferences) {
 }
 
 export default function Home() {
+  const { theme } = useTheme();
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [accessibilityData, setAccessibilityData] = useState<Record<string, AccessibilityInfo>>({});
@@ -281,6 +283,7 @@ export default function Home() {
       selectedStart={selectedStart}
       selectedEnd={selectedEnd}
       onNodeClick={handleNodeClick}
+      theme={theme}
     />
   ) : (
     <CampusMap
@@ -291,6 +294,7 @@ export default function Home() {
       selectedStart={selectedStart}
       selectedEnd={selectedEnd}
       onNodeClick={handleNodeClick}
+      theme={theme}
     />
   );
 

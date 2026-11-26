@@ -3,13 +3,15 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Github, Info, X } from 'lucide-react';
+import { Github, Info, Moon, Sun, X } from 'lucide-react';
+import { useTheme } from '@/lib/useTheme';
 
 const REPO_URL = 'https://github.com/Ferannn-TDE/siue-campus-routing';
 
 export default function TopBar() {
   const [showInfo, setShowInfo] = useState(false);
   const pathname = usePathname();
+  const { theme, toggle } = useTheme();
 
   return (
     <header className="h-14 shrink-0 border-b border-line bg-surface">
@@ -39,6 +41,9 @@ export default function TopBar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1">
+          <IconButton label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggle}>
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </IconButton>
           <IconButton label="About this project" onClick={() => setShowInfo(true)}>
             <Info size={18} />
           </IconButton>
