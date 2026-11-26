@@ -98,7 +98,7 @@ export default function RaceView({
         ))}
       </div>
 
-      <div className="absolute inset-x-3 bottom-6 z-[500] flex justify-center pointer-events-none">
+      <div className="absolute inset-x-2 bottom-3 md:inset-x-3 md:bottom-6 z-[500] flex justify-center pointer-events-none">
         <section
           aria-label="Race controls"
           className="pointer-events-auto w-full max-w-2xl rounded-xl border border-line bg-surface shadow-lg px-3 py-2.5"
@@ -121,7 +121,7 @@ export default function RaceView({
             >
               <RotateCcw size={16} />
             </button>
-            <label className="flex items-center gap-2 flex-1 min-w-[200px] text-sm">
+            <label className="flex items-center gap-2 order-last basis-full md:order-none md:basis-auto md:flex-1 text-sm">
               <span className="text-muted whitespace-nowrap">Speed</span>
               <input
                 type="range"
@@ -133,13 +133,13 @@ export default function RaceView({
                 aria-label="Race speed in relaxation checks per second"
                 aria-valuetext={`${race.rate.toLocaleString()} checks per second`}
               />
-              <span className="tabular whitespace-nowrap w-[118px] text-right">
+              <span className="tabular whitespace-nowrap text-right md:w-[118px]">
                 {race.rate.toLocaleString()} checks/s
               </span>
             </label>
-            <span className="text-sm text-muted tabular whitespace-nowrap">Playback {fmtSeconds(race.seconds)} s</span>
+            <span className="ml-auto md:ml-0 text-sm text-muted tabular whitespace-nowrap">Playback {fmtSeconds(race.seconds)} s</span>
           </div>
-          <p className="mt-1.5 text-xs text-muted">
+          <p className="hidden md:block mt-1.5 text-xs text-muted">
             Both algorithms advance at the same number of relaxation checks per second, so the one that does
             more work takes longer. Counters are the real values from each run.
           </p>
@@ -192,7 +192,7 @@ function RaceSide({
         theme={theme}
         showLegend={false}
       />
-      <div className="absolute left-3 top-3 z-[450] rounded-lg border border-line bg-surface shadow-sm px-3 py-2 min-w-[220px]">
+      <div className="absolute left-2 top-2 md:left-3 md:top-3 z-[450] rounded-lg border border-line bg-surface shadow-sm px-2.5 py-1.5 md:px-3 md:py-2 md:min-w-[220px] text-xs md:text-sm">
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-medium">{label}</h3>
           {done ? (
@@ -203,7 +203,7 @@ function RaceSide({
             <span className="text-xs text-muted">Step {index + 1} of {data.steps.length}</span>
           )}
         </div>
-        <dl className="grid grid-cols-2 gap-x-4 mt-1 text-sm">
+        <dl className="grid grid-cols-[auto_auto] gap-x-4 mt-1 [&>dt]:whitespace-nowrap">
           <dt className="text-muted">Nodes visited</dt>
           <dd className="tabular text-right">{(step?.nodesVisited ?? 0).toLocaleString()}</dd>
           <dt className="text-muted">Relaxation checks</dt>

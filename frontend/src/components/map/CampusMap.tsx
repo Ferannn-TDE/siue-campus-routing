@@ -13,7 +13,7 @@ const LeafletMap = dynamic(() => import('./LeafletMap'), {
 
 export default function CampusMap({ showLegend = true, ...props }: LeafletMapProps & { showLegend?: boolean }) {
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full isolate">
       <LeafletMap {...props} />
       {showLegend && <MapLegend />}
     </div>

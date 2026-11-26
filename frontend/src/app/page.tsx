@@ -10,10 +10,12 @@ import ResultsPanel from '@/components/ResultsPanel';
 import PlayerDock from '@/components/PlayerDock';
 import StatePanel from '@/components/StatePanel';
 import RaceView from '@/components/RaceView';
+import BottomSheet from '@/components/BottomSheet';
 import PreferencesPanel from '@/components/PreferencesPanel';
 import { api } from '@/lib/api';
 import { stepState } from '@/lib/steps';
 import { usePlayback } from '@/lib/usePlayback';
+import { useMediaQuery } from '@/lib/useMediaQuery';
 import type {
   AccessibilityInfo,
   AlgorithmType,
@@ -55,6 +57,9 @@ export default function Home() {
 
   const [requestId, setRequestId] = useState(0);
   const [resultMode, setResultMode] = useState<AlgorithmChoice>('compare');
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const [sheetSnap, setSheetSnap] = useState(0);
+  const [sheetHeight, setSheetHeight] = useState(0); // collapsed sheet height on mobile
   const [traceId, setTraceId] = useState<AlgorithmType>('dijkstra');
   const [statePanelOpen, setStatePanelOpen] = useState(false);
   const [fwTraces, setFwTraces] = useState<Record<string, FloydWarshallTrace>>({});
@@ -111,6 +116,7 @@ export default function Home() {
         setTraceId(selectedAlgorithm);
       }
       setResultMode(selectedAlgorithm);
+      setSheetSnap(0); // on mobile, collapse the sheet so the route is visible
       setRequestId((r) => r + 1);
     } catch (err) {
       console.error('Failed to find path:', err);
@@ -146,143 +152,164 @@ export default function Home() {
       .catch(() => setFwTraceError('Could not load the distance matrix.'));
   }, [needsFwTrace, prefsKey, preferences, fwTraces]);
 
+  const controls = (
+    <div className="p-4 space-y-5">
+      <BuildingSelector
+        nodes={nodes}
+        selectedStart={selectedStart}
+        selectedEnd={selectedEnd}
+        onStartSelect={setSelectedStart}
+        onEndSelect={setSelectedEnd}
+        onSwap={() => {
+          setSelectedStart(selectedEnd);
+          setSelectedEnd(selectedStart);
+        }}
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleFindPath}
+          disabled={!selectedStart || !selectedEnd || isCalculating}
+          className="flex-1 h-10 rounded-lg bg-ink text-surface font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {isCalculating ? 'Finding route…' : 'Find route'}
+        </button>
+        <button
+          type="button"
+          onClick={handleReset}
+          className="h-10 px-4 rounded-lg border border-line text-ink hover:bg-paper"
+        >
+          Reset
+        </button>
+      </div>
+      {routeError && (
+        <p role="alert" className="text-sm text-route">
+          {routeError}
+        </p>
+      )}
+      <AlgorithmSelector selectedAlgorithm={selectedAlgorithm} onSelect={setSelectedAlgorithm} />
+      <PreferencesPanel preferences={preferences} onChange={setPreferences} />
+      <div className="border-t border-line pt-4 empty:hidden">
+        <ResultsPanel
+          result={result}
+          comparison={comparison}
+          accessibilityData={accessibilityData}
+          preferences={preferences}
+        />
+      </div>
+    </div>
+  );
+
+  const mapArea = isLoading ? (
+    <div className="absolute inset-0 grid place-items-center">
+      <div className="spinner" aria-label="Loading campus data" />
+    </div>
+  ) : loadError ? (
+    <div className="absolute inset-0 grid place-items-center p-6 text-center">
+      <div className="max-w-sm">
+        <p className="font-medium">{loadError}</p>
+        <p className="text-sm text-muted mt-1">
+          Start it with <code className="px-1 rounded bg-paper border border-line">make backend</code>, then reload.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-4 h-9 px-4 rounded-lg bg-ink text-surface text-sm font-medium"
+        >
+          Reload
+        </button>
+      </div>
+    </div>
+  ) : racing && comparison ? (
+    <RaceView
+      comparison={comparison}
+      raceKey={String(requestId)}
+      nodes={nodes}
+      edges={edges}
+      selectedStart={selectedStart}
+      selectedEnd={selectedEnd}
+      onNodeClick={handleNodeClick}
+    />
+  ) : (
+    <CampusMap
+      nodes={nodes}
+      edges={edges}
+      path={path}
+      stepState={stepState(currentStep)}
+      selectedStart={selectedStart}
+      selectedEnd={selectedEnd}
+      onNodeClick={handleNodeClick}
+    />
+  );
+
+  const dock = !racing && steps.length > 0 && (
+    <div className="absolute inset-x-2 md:inset-x-3 bottom-[calc(var(--sheet-h,0px)+12px)] md:bottom-6 z-[500] flex justify-center pointer-events-none">
+      <div className="pointer-events-auto w-full max-w-3xl">
+        <PlayerDock
+          steps={steps}
+          playback={playback}
+          algorithmName={shown?.algorithm ?? ''}
+          traceOptions={
+            comparison
+              ? [
+                  { id: 'dijkstra', label: 'Dijkstra' },
+                  { id: 'floydWarshall', label: 'Floyd-Warshall' },
+                ]
+              : undefined
+          }
+          traceId={traceId}
+          onTraceChange={(id) => setTraceId(id as AlgorithmType)}
+          statePanelOpen={statePanelOpen}
+          onToggleStatePanel={() => setStatePanelOpen((o) => !o)}
+        />
+      </div>
+    </div>
+  );
+
+  const statePanel = !racing && statePanelOpen && steps.length > 0 && (
+    <StatePanel
+      algorithm={traceId}
+      step={currentStep}
+      nodes={nodes}
+      trace={fwTraces[prefsKey] ?? null}
+      traceError={fwTraceError}
+      startId={selectedStart}
+      onClose={() => setStatePanelOpen(false)}
+    />
+  );
+
   return (
     <div className="h-dvh flex flex-col">
       <TopBar />
 
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-        <aside className="md:w-[360px] shrink-0 border-b md:border-b-0 md:border-r border-line bg-surface overflow-y-auto scrollbar-thin max-h-[55vh] md:max-h-none">
-          <div className="p-4 space-y-5">
-            <BuildingSelector
-              nodes={nodes}
-              selectedStart={selectedStart}
-              selectedEnd={selectedEnd}
-              onStartSelect={setSelectedStart}
-              onEndSelect={setSelectedEnd}
-              onSwap={() => {
-                setSelectedStart(selectedEnd);
-                setSelectedEnd(selectedStart);
-              }}
-            />
-            <AlgorithmSelector selectedAlgorithm={selectedAlgorithm} onSelect={setSelectedAlgorithm} />
-            <PreferencesPanel preferences={preferences} onChange={setPreferences} />
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleFindPath}
-                disabled={!selectedStart || !selectedEnd || isCalculating}
-                className="flex-1 h-10 rounded-lg bg-ink text-surface font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {isCalculating ? 'Finding route…' : 'Find route'}
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="h-10 px-4 rounded-lg border border-line text-ink hover:bg-paper"
-              >
-                Reset
-              </button>
-            </div>
-
-            {routeError && (
-              <p role="alert" className="text-sm text-route">
-                {routeError}
-              </p>
-            )}
-
-            <div className="border-t border-line pt-4 empty:hidden">
-              <ResultsPanel
-                result={result}
-                comparison={comparison}
-                accessibilityData={accessibilityData}
-                preferences={preferences}
-              />
-            </div>
+      {isDesktop === false ? (
+        <main
+          className="relative flex-1 min-h-0 overflow-hidden"
+          style={{ '--sheet-h': '16px' } as React.CSSProperties}
+        >
+          <div className="absolute inset-x-0 top-0 isolate" style={{ bottom: Math.max(0, sheetHeight - 16) }}>
+            {mapArea}
+            {dock}
           </div>
-        </aside>
-
-        <main className="relative flex-1 min-h-[45vh] flex">
-          <div className="relative flex-1 min-w-0">
-          {isLoading ? (
-            <div className="absolute inset-0 grid place-items-center">
-              <div className="spinner" aria-label="Loading campus data" />
-            </div>
-          ) : loadError ? (
-            <div className="absolute inset-0 grid place-items-center p-6 text-center">
-              <div className="max-w-sm">
-                <p className="font-medium">{loadError}</p>
-                <p className="text-sm text-muted mt-1">
-                  Start it with <code className="px-1 rounded bg-paper border border-line">make backend</code>, then
-                  reload.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => window.location.reload()}
-                  className="mt-4 h-9 px-4 rounded-lg bg-ink text-surface text-sm font-medium"
-                >
-                  Reload
-                </button>
-              </div>
-            </div>
-          ) : racing && comparison ? (
-            <RaceView
-              comparison={comparison}
-              raceKey={String(requestId)}
-              nodes={nodes}
-              edges={edges}
-              selectedStart={selectedStart}
-              selectedEnd={selectedEnd}
-              onNodeClick={handleNodeClick}
-            />
-          ) : (
-            <CampusMap
-              nodes={nodes}
-              edges={edges}
-              path={path}
-              stepState={stepState(currentStep)}
-              selectedStart={selectedStart}
-              selectedEnd={selectedEnd}
-              onNodeClick={handleNodeClick}
-            />
-          )}
-          {!racing && steps.length > 0 && (
-            <div className="absolute inset-x-3 bottom-6 z-[500] flex justify-center pointer-events-none">
-              <div className="pointer-events-auto w-full max-w-3xl">
-                <PlayerDock
-                  steps={steps}
-                  playback={playback}
-                  algorithmName={shown?.algorithm ?? ''}
-                  traceOptions={
-                    comparison
-                      ? [
-                          { id: 'dijkstra', label: 'Dijkstra' },
-                          { id: 'floydWarshall', label: 'Floyd-Warshall' },
-                        ]
-                      : undefined
-                  }
-                  traceId={traceId}
-                  onTraceChange={(id) => setTraceId(id as AlgorithmType)}
-                  statePanelOpen={statePanelOpen}
-                  onToggleStatePanel={() => setStatePanelOpen((o) => !o)}
-                />
-              </div>
-            </div>
-          )}
-          </div>
-          {!racing && statePanelOpen && steps.length > 0 && (
-            <StatePanel
-              algorithm={traceId}
-              step={currentStep}
-              nodes={nodes}
-              trace={fwTraces[prefsKey] ?? null}
-              traceError={fwTraceError}
-              startId={selectedStart}
-              onClose={() => setStatePanelOpen(false)}
-            />
-          )}
+          <BottomSheet snap={sheetSnap} onSnapChange={setSheetSnap} onHeightChange={setSheetHeight} label="Route controls">
+            {controls}
+          </BottomSheet>
+          {statePanel && <div className="absolute inset-0 z-[700]">{statePanel}</div>}
         </main>
-      </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex">
+          <aside className="w-[360px] shrink-0 border-r border-line bg-surface overflow-y-auto scrollbar-thin">
+            {controls}
+          </aside>
+          <main className="relative flex-1 flex min-w-0">
+            <div className="relative flex-1 min-w-0">
+              {isDesktop && mapArea}
+              {isDesktop && dock}
+            </div>
+            {statePanel}
+          </main>
+        </div>
+      )}
     </div>
   );
 }

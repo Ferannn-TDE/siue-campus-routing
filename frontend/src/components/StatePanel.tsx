@@ -20,7 +20,7 @@ export default function StatePanel({ algorithm, step, nodes, trace, traceError, 
   return (
     <aside
       aria-label="Algorithm state"
-      className="w-[320px] max-w-full h-full overflow-y-auto scrollbar-thin bg-surface border-l border-line p-4"
+      className="w-full md:w-[320px] h-full overflow-y-auto scrollbar-thin bg-surface border-l border-line p-4"
     >
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-medium">{algorithm === 'dijkstra' ? 'Priority queue' : 'Distance matrix'}</h2>
