@@ -138,3 +138,27 @@ def test_steps_carry_cumulative_counters():
     data = post("/api/path", start=MUC, end=LIBRARY, algorithm="floydWarshall")
     last = data["steps"][-1]
     assert (last["nodesVisited"], last["edgesRelaxed"]) == (data["nodesVisited"], data["edgesRelaxed"])
+
+
+def test_rush_hour_windows_do_not_overlap():
+    # Both ends of a window are inclusive, so windows must not share a minute.
+    from main import RUSH_HOURS, _time_to_minutes
+
+    windows = sorted(
+        (_time_to_minutes(r["start_time"]), _time_to_minutes(r["end_time"]), r["id"]) for r in RUSH_HOURS
+    )
+    for start, end, rid in windows:
+        assert start <= end, rid
+    for (_, prev_end, prev_id), (next_start, _, next_id) in zip(windows, windows[1:], strict=False):
+        assert prev_end < next_start, f"{prev_id} overlaps {next_id}"
+
+
+def test_lunch_hand_off_uses_post_lunch_multiplier():
+    assert (
+        client.get("/api/schedules/status", params={"time": "12:49"}).json()["active_rush_hour"]["id"]
+        == "lunch_rush"
+    )
+    assert (
+        client.get("/api/schedules/status", params={"time": "12:50"}).json()["active_rush_hour"]["id"]
+        == "post_lunch"
+    )

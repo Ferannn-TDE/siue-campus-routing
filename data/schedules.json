@@ -648,7 +648,7 @@
     },
     {
       "id": "lunch_rush",
-      "start_time": "11:30", "end_time": "13:00",
+      "start_time": "11:30", "end_time": "12:49",
       "intensity": "high", "crowd_multiplier": 1.8,
       "affected_buildings": ["morris_university_center","lovejoy_library","stratton_quadrangle","peck_hall","student_fitness_center"]
     },
