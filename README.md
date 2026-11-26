@@ -1,20 +1,27 @@
 # SIUE Campus Routing: Algorithm Visualizer
 
+**Live demo: TBD**
+
 [![CI](https://github.com/Ferannn-TDE/siue-campus-routing/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferannn-TDE/siue-campus-routing/actions/workflows/ci.yml)
 
 **An interactive map of the SIUE campus that finds walking routes with Dijkstra and Floyd-Warshall, animates each algorithm step by step, and benchmarks them against each other.**
 
-<!-- TODO(screenshot): save a capture as docs/screenshot.png, then uncomment the line below.
-![Campus map with a highlighted route and the algorithm comparison panel](docs/screenshot.png)
--->
+![Campus map with a Dijkstra route from Woodland Residence Hall to Lovejoy Library, the searched buildings marked, and the step player at the bottom](docs/media/hero.png)
+
+Race mode runs both algorithms at the same number of checks per second, so the one doing more work takes longer:
+
+![Dijkstra finishing almost at once while Floyd-Warshall keeps working, then a summary that Floyd-Warshall did 2,010 times as many checks](docs/media/race.gif)
 
 A team project for a university algorithms course at Southern Illinois University Edwardsville (see [Team](#team)).
 
 ## Features
 
-- **Campus graph from real coordinates**: 57 buildings digitized from Google Earth Pro, connected by 158 generated walkway and road edges.
+- **Campus graph from real coordinates**: 57 buildings digitized from Google Earth Pro, connected by 158 generated walkway and road edges, drawn on real map tiles (Leaflet with Stadia Maps). Click two buildings or search for them by name or code.
 - **Two shortest-path algorithms**: run Dijkstra or Floyd-Warshall on their own, or both side by side with timing, nodes visited and relaxation counts.
-- **Step-by-step playback**: replay each algorithm's trace on the map, with play, pause, step and speed controls.
+- **Step-by-step playback**: replay each algorithm's trace on the map with play, pause, step, a speed slider and keyboard shortcuts. A side panel shows Dijkstra's priority queue, or Floyd-Warshall's distance matrix as a heatmap that fills in at each intermediate node.
+- **Race mode**: both algorithms animate side by side at the same number of relaxation checks per second. The counters and run times are the real values from each run, and a summary states how many times as many checks Floyd-Warshall did.
+- **Insights page**: the experiment's crossover chart (one Floyd-Warshall run against repeated Dijkstra queries), read from `docs/results/`.
+- **Shareable links**: the route, algorithm and preferences live in the URL, and a shared link runs the route on open.
 - **Route preferences**:
   - *Wheelchair only* excludes buildings marked inaccessible, and reports "no accessible path" when there isn't one.
   - *Avoid stairs* adds a cost per entrance step. An optional max-stairs limit excludes buildings over it.
@@ -22,13 +29,21 @@ A team project for a university algorithms course at Southern Illinois Universit
 
   Preferences change the **route cost** the algorithms minimise. The UI always shows the real walking distance in metres alongside it.
 - **Accessibility summary** for the chosen route: rating, stairs, elevators, and any problem buildings.
+- **Accessible and responsive**:
+  - dark mode that follows the system, with a toggle
+  - a phone layout with a draggable bottom sheet
+  - full keyboard access
+  - screen-reader announcements of results
+  - colour-blind-safe state colours paired with shapes
+  - reduced-motion support
+- **First visit**: a short "How it works" card and a 10-second demo race. A slow first request (free hosting waking up) gets a "waking up" message and retries, instead of an error.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph Browser
-        UI["Next.js + TypeScript UI<br/>SVG campus map, step player"]
+        UI["Next.js + TypeScript UI<br/>Leaflet campus map, step player, race"]
     end
     subgraph "FastAPI backend (backend/)"
         API["main.py<br/>REST endpoints, preference-weighted graph"]
@@ -82,16 +97,16 @@ Graph: 57 nodes, 158 edges. Apple Silicon (Darwin arm64), Python 3.11.
 
 | Route | Distance (m) | Dijkstra (ms) | Floyd-Warshall (ms) | Nodes visited (D / FW) | Relaxation checks (D / FW) |
 |---|---:|---:|---:|---:|---:|
-| MUC → Library | 205.8 | 0.027 | 8.636 | 8 / 57 | 29 / 98,494 |
-| Peck → Dunham | 235.3 | 0.032 | 8.613 | 10 / 57 | 37 / 98,494 |
-| Rendleman → Engineering | 491.4 | 0.056 | 8.605 | 20 / 57 | 73 / 98,494 |
-| MUC → Pharmacy Lab | 683.1 | 0.091 | 8.616 | 37 / 57 | 122 / 98,494 |
-| Library → Birger Hall | 529.0 | 0.062 | 8.646 | 23 / 57 | 78 / 98,494 |
-| Rec Plex → TMC | 1871.3 | 0.120 | 8.613 | 56 / 57 | 158 / 98,494 |
-| Evergreen → Science West | 657.1 | 0.037 | 8.620 | 12 / 57 | 37 / 98,494 |
-| Fitness Center → Research Dr | 1263.1 | 0.111 | 8.636 | 50 / 57 | 147 / 98,494 |
-| Lot P11 → Lot P9 | 1143.9 | 0.085 | 8.701 | 38 / 57 | 111 / 98,494 |
-| Woodland → Observatory | 3287.2 | 0.124 | 8.697 | 57 / 57 | 158 / 98,494 |
+| MUC → Library | 205.8 | 0.027 | 8.734 | 8 / 57 | 29 / 98,494 |
+| Peck → Dunham | 235.3 | 0.032 | 8.593 | 10 / 57 | 37 / 98,494 |
+| Rendleman → Engineering | 491.4 | 0.058 | 8.596 | 20 / 57 | 73 / 98,494 |
+| MUC → Pharmacy Lab | 683.1 | 0.090 | 8.618 | 37 / 57 | 122 / 98,494 |
+| Library → Birger Hall | 529.0 | 0.062 | 8.637 | 23 / 57 | 78 / 98,494 |
+| Rec Plex → TMC | 1871.3 | 0.119 | 8.621 | 56 / 57 | 158 / 98,494 |
+| Evergreen → Science West | 657.1 | 0.036 | 8.612 | 12 / 57 | 37 / 98,494 |
+| Fitness Center → Research Dr | 1263.1 | 0.111 | 8.588 | 50 / 57 | 147 / 98,494 |
+| Lot P11 → Lot P9 | 1143.9 | 0.085 | 8.607 | 38 / 57 | 111 / 98,494 |
+| Woodland → Observatory | 3287.2 | 0.122 | 8.579 | 57 / 57 | 158 / 98,494 |
 
 The chart below shows the total time to answer *q* route queries. The rising line is *q* Dijkstra runs, at 0.074 ms each on average over all 3,192 pairs. The flat line is one Floyd-Warshall run, about 8.6 ms.
 
@@ -106,16 +121,18 @@ xychart-beta
 
 **What this shows:**
 
+- **Why 98,494 checks and not 57³ = 185,193:** Floyd-Warshall skips a candidate before comparing when either half of the path is still unreachable. The app's Insights page explains the counters.
 - **Both algorithms always agree on the route cost.** The tests check every one of the 3,192 start/end pairs.
-- **For a single query, Dijkstra is 70–320× faster.** It stops once the target is settled, and on short routes that's after only 8–20 of the 57 nodes. Floyd-Warshall makes about 98k relaxation checks every time, wherever the route goes.
-- **For many queries, Floyd-Warshall wins.** Answering all 3,192 pairs with repeated Dijkstra took 233 ms, against 8.7 ms for one Floyd-Warshall run. The break-even point is about 116 queries.
+- **For a single query, Dijkstra is 70–326× faster.** It stops once the target is settled, and on short routes that's after only 8–20 of the 57 nodes. Floyd-Warshall makes about 98k relaxation checks every time, wherever the route goes.
+- **For many queries, Floyd-Warshall wins.** Answering all 3,192 pairs with repeated Dijkstra took 237.6 ms, against 8.6 ms for one Floyd-Warshall run. The break-even point is about 116 queries.
 - **What this means for the app:** it handles one request at a time, so Dijkstra is the right default. Floyd-Warshall would make sense if the backend precomputed and cached the all-pairs table at startup.
 
 ## Tech stack
 
 - **Backend:** Python 3.11+, FastAPI, Pydantic, Uvicorn. pytest and ruff for testing and linting.
-- **Frontend:** Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, Framer Motion, lucide-react.
-- **CI:** GitHub Actions runs ruff and pytest on Python 3.11 and 3.13, and ESLint and `next build` on Node 20.
+- **Frontend:** Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, Leaflet with react-leaflet, lucide-react. Vitest for unit tests, Playwright for the phone-layout check.
+- **Map tiles:** Stadia Maps Alidade Smooth (light and dark), configurable by env var. See [`docs/deployment.md`](docs/deployment.md#map-tiles) for providers.
+- **CI:** GitHub Actions runs ruff and pytest on Python 3.11 and 3.13, and ESLint, Vitest and `next build` on Node 20.
 
 ## Quick start
 
@@ -128,7 +145,7 @@ make install   # creates .venv and installs backend + frontend dependencies
 make dev       # backend on :8000, frontend on :3000 (Ctrl+C stops both)
 ```
 
-Open <http://localhost:3000> and either click two buildings on the map or pick them in the panel. Then choose an algorithm (or **Compare All**) and press **Find Path**. The API's interactive docs are at <http://localhost:8000/docs>.
+Open <http://localhost:3000>. A first visit plays a short demo race; press **Pick your own route**, then click two buildings on the map or search for them in the From and To boxes. Choose an algorithm (**Dijkstra**, **Floyd-Warshall**, **Compare** or **Race**) and press **Find route**. The API's interactive docs are at <http://localhost:8000/docs>.
 
 <details>
 <summary>Without make (e.g. Windows)</summary>
@@ -149,7 +166,7 @@ npm run dev
 </details>
 
 **Configuration (optional):**
-- **Frontend:** copy `frontend/.env.example` to `frontend/.env.local` and set `NEXT_PUBLIC_API_URL` if the backend isn't on port 8000 of the same host.
+- **Frontend:** copy `frontend/.env.example` to `frontend/.env.local` and set `NEXT_PUBLIC_API_URL` if the backend isn't on port 8000 of the same host. The `NEXT_PUBLIC_TILE_*` variables there switch the map tile provider.
 - **Backend:** set `CORS_ORIGINS` (comma-separated) to allow other frontend origins.
 
 Deployment notes (Vercel + Render) are in [`docs/deployment.md`](docs/deployment.md).
@@ -157,8 +174,9 @@ Deployment notes (Vercel + Render) are in [`docs/deployment.md`](docs/deployment
 ## Testing
 
 ```bash
-make test        # pytest: 94 tests
+make test        # pytest (106 tests) and Vitest (54 tests)
 make lint        # ruff check + ruff format --check + ESLint
+make e2e         # Playwright layout check at 375px; needs `make dev` running and Chrome installed
 cd frontend && npm run build
 ```
 
@@ -167,6 +185,19 @@ The backend tests (`backend/tests/`) cover:
 - **Correctness on small graphs:** a cheaper indirect route, a directed textbook example, unreachable nodes, the same start and end, unknown IDs, and the relaxation-count definitions.
 - **The campus graph:** Dijkstra checked against an independent all-pairs reference on every pair, and Floyd-Warshall checked against Dijkstra.
 - **The API, using FastAPI's `TestClient`:** every endpoint, plus preferences (wheelchair blocking, max-stairs blocking, rush-hour cost vs distance, and default preferences being ignored).
+- **The step counters:** Floyd-Warshall's 98,494 relaxation checks on the campus graph, and cumulative counts on every step.
+- **Rush-hour data:** no two rush-hour windows overlap.
+
+The frontend unit tests (`frontend/src/lib/*.test.ts`) cover:
+- URL state parsing
+- building search
+- playback and race timing
+- the bottom sheet's snap points
+- the heatmap's matrix replay
+- retry logic
+- the theme toggle
+- the first-visit rule
+- the screen-reader announcement text
 
 ## API
 
@@ -177,6 +208,7 @@ The backend tests (`backend/tests/`) cover:
 | GET | `/api/algorithms` | Algorithm metadata and complexity |
 | POST | `/api/path` | One algorithm: `{start, end, algorithm?, preferences?}` |
 | POST | `/api/compare` | Both algorithms with the same preferences |
+| POST | `/api/floyd-warshall/matrix` | Floyd-Warshall's initial distance matrix plus the cells improved at each intermediate k, for the heatmap: `{preferences?}` |
 | GET | `/api/path/steps/{algorithm}?start=&end=` | Step trace only |
 | GET | `/api/accessibility`, `/api/accessibility/{id}` | Accessibility records |
 | GET | `/api/schedules`, `/api/schedules/rush-hours`, `/api/schedules/status?time=HH:MM` | Building hours and rush-hour status |
@@ -201,14 +233,16 @@ backend/
   tests/              pytest suite (algorithms + API)
 data/                 buildings, accessibility and schedule JSON
 docs/
-  results/            Benchmark output (CSV, JSON, Markdown)
-  deployment.md       Hosting notes
+  results/            Benchmark output (CSV, JSON, Markdown); the Insights page reads summary.json
+  media/              README screenshot and race GIF
+  deployment.md       Hosting notes, map tile providers, deploy checklist
   research_paper.md   Course paper (describes an earlier design)
-frontend/src/
-  app/page.tsx        Main page and state
-  components/         Map, selectors, preferences, results, step player
-  lib/api.ts          Typed API client
-  types/index.ts      Shared types
+frontend/
+  src/app/            Map page (page.tsx) and Insights page
+  src/components/     Leaflet map, combobox, step player, state panel, race view, bottom sheet
+  src/lib/            API client, URL state, playback, race clock, theme; unit tests beside each module
+  src/types/index.ts  Shared types
+  e2e/                Playwright phone-layout check
 ```
 
 ## Limitations
