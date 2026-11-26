@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
 
 # ---------------------------------------------------------------------------
 # Data classes
@@ -94,7 +96,7 @@ def _load_buildings() -> Dict[str, Building]:
       y = 0 → northmost building, y = 100 → southmost building
       (5% padding on each axis so no building sits right on the SVG border)
     """
-    data_path = Path(__file__).parent.parent / "buildings.json"
+    data_path = DATA_DIR / "buildings.json"
     with open(data_path, "r") as fh:
         raw_buildings = json.load(fh)["buildings"]
 

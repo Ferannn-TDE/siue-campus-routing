@@ -15,6 +15,7 @@ build/
 
 # Node / Next.js
 node_modules/
+*.tsbuildinfo
 .next/
 out/
 .nuxt/
@@ -42,5 +43,3 @@ htmlcov/
 output/*.html
 output/*.png
 !output/.gitkeep
-data/*.json
-!data/.gitkeep

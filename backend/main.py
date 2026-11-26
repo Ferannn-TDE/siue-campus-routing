@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 
-from campus_data import get_graph_data, BUILDINGS, BUILDING_CATEGORIES, get_adjacency_list, EDGES
+from campus_data import DATA_DIR, get_graph_data, BUILDINGS, BUILDING_CATEGORIES, get_adjacency_list, EDGES
 from algorithms import (
     dijkstra, floyd_warshall, run_all_algorithms,
     ALGORITHM_INFO, AlgorithmResult
@@ -50,7 +50,7 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 
 def _load_json(filename: str) -> dict:
-    data_path = Path(__file__).parent.parent / filename
+    data_path = DATA_DIR / filename
     with open(data_path, "r") as fh:
         return json.load(fh)
 
