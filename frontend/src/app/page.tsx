@@ -1,20 +1,23 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import TopBar from '@/components/TopBar';
 import CampusMap from '@/components/map/CampusMap';
 import AlgorithmSelector, { type AlgorithmChoice } from '@/components/AlgorithmSelector';
 import BuildingSelector from '@/components/BuildingSelector';
 import ResultsPanel from '@/components/ResultsPanel';
-import StepVisualizer from '@/components/StepVisualizer';
+import PlayerDock from '@/components/PlayerDock';
+import StatePanel from '@/components/StatePanel';
 import PreferencesPanel from '@/components/PreferencesPanel';
 import { api } from '@/lib/api';
 import { stepState } from '@/lib/steps';
+import { usePlayback } from '@/lib/usePlayback';
 import type {
   AccessibilityInfo,
-  AlgorithmStep,
+  AlgorithmType,
   ComparisonResponse,
+  FloydWarshallTrace,
   Edge,
   Node,
   PathResponse,
@@ -49,8 +52,11 @@ export default function Home() {
   const [routeError, setRouteError] = useState<string | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
 
-  const [currentSteps, setCurrentSteps] = useState<AlgorithmStep[]>([]);
-  const [currentStep, setCurrentStep] = useState<AlgorithmStep | null>(null);
+  const [requestId, setRequestId] = useState(0);
+  const [traceId, setTraceId] = useState<AlgorithmType>('dijkstra');
+  const [statePanelOpen, setStatePanelOpen] = useState(false);
+  const [fwTraces, setFwTraces] = useState<Record<string, FloydWarshallTrace>>({});
+  const [fwTraceError, setFwTraceError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -76,8 +82,6 @@ export default function Home() {
     setResult(null);
     setComparison(null);
     setRouteError(null);
-    setCurrentSteps([]);
-    setCurrentStep(null);
   }, []);
 
   const handleNodeClick = useCallback(
@@ -98,14 +102,13 @@ export default function Home() {
 
     try {
       if (selectedAlgorithm === 'compare') {
-        const res = await api.compareAlgorithms(selectedStart, selectedEnd, prefs);
-        setComparison(res);
-        if (res.dijkstra.success) setCurrentSteps(res.dijkstra.steps);
+        setComparison(await api.compareAlgorithms(selectedStart, selectedEnd, prefs));
+        setTraceId('dijkstra');
       } else {
-        const res = await api.findPath(selectedStart, selectedEnd, selectedAlgorithm, prefs);
-        setResult(res);
-        if (res.success) setCurrentSteps(res.steps);
+        setResult(await api.findPath(selectedStart, selectedEnd, selectedAlgorithm, prefs));
+        setTraceId(selectedAlgorithm);
       }
+      setRequestId((r) => r + 1);
     } catch (err) {
       console.error('Failed to find path:', err);
       setRouteError('The route request failed. Check that the server is running, then try again.');
@@ -120,8 +123,24 @@ export default function Home() {
     clearResults();
   }, [clearResults]);
 
-  const shown = comparison?.dijkstra ?? result;
-  const path = shown?.success ? shown.path : [];
+  const shown = comparison ? comparison[traceId] : result;
+  const steps = useMemo(() => (shown?.success ? shown.steps : []), [shown]);
+  const playback = usePlayback(steps.length, `${requestId}:${traceId}`);
+  const currentStep = steps[playback.index] ?? null;
+  const atEnd = steps.length > 0 && playback.index === steps.length - 1;
+  const path = shown?.success && atEnd ? shown.path : [];
+
+  // The heatmap needs the full matrix trace; fetch it once per preference set.
+  const prefsKey = JSON.stringify(preferencesActive(preferences) ? preferences : null);
+  const needsFwTrace = statePanelOpen && traceId === 'floydWarshall' && steps.length > 0;
+  useEffect(() => {
+    if (!needsFwTrace || fwTraces[prefsKey]) return;
+    setFwTraceError(null);
+    api
+      .getFloydWarshallMatrix(preferencesActive(preferences) ? preferences : undefined)
+      .then((t) => setFwTraces((all) => ({ ...all, [prefsKey]: t })))
+      .catch(() => setFwTraceError('Could not load the distance matrix.'));
+  }, [needsFwTrace, prefsKey, preferences, fwTraces]);
 
   return (
     <div className="h-dvh flex flex-col">
@@ -176,18 +195,11 @@ export default function Home() {
                 preferences={preferences}
               />
             </div>
-
-            {currentSteps.length > 0 && (
-              <StepVisualizer
-                steps={currentSteps}
-                onStepChange={setCurrentStep}
-                algorithmName={shown?.algorithm ?? ''}
-              />
-            )}
           </div>
         </aside>
 
-        <main className="relative flex-1 min-h-[45vh]">
+        <main className="relative flex-1 min-h-[45vh] flex">
+          <div className="relative flex-1 min-w-0">
           {isLoading ? (
             <div className="absolute inset-0 grid place-items-center">
               <div className="spinner" aria-label="Loading campus data" />
@@ -218,6 +230,41 @@ export default function Home() {
               selectedStart={selectedStart}
               selectedEnd={selectedEnd}
               onNodeClick={handleNodeClick}
+            />
+          )}
+          {steps.length > 0 && (
+            <div className="absolute inset-x-3 bottom-6 z-[500] flex justify-center pointer-events-none">
+              <div className="pointer-events-auto w-full max-w-3xl">
+                <PlayerDock
+                  steps={steps}
+                  playback={playback}
+                  algorithmName={shown?.algorithm ?? ''}
+                  traceOptions={
+                    comparison
+                      ? [
+                          { id: 'dijkstra', label: 'Dijkstra' },
+                          { id: 'floydWarshall', label: 'Floyd-Warshall' },
+                        ]
+                      : undefined
+                  }
+                  traceId={traceId}
+                  onTraceChange={(id) => setTraceId(id as AlgorithmType)}
+                  statePanelOpen={statePanelOpen}
+                  onToggleStatePanel={() => setStatePanelOpen((o) => !o)}
+                />
+              </div>
+            </div>
+          )}
+          </div>
+          {statePanelOpen && steps.length > 0 && (
+            <StatePanel
+              algorithm={traceId}
+              step={currentStep}
+              nodes={nodes}
+              trace={fwTraces[prefsKey] ?? null}
+              traceError={fwTraceError}
+              startId={selectedStart}
+              onClose={() => setStatePanelOpen(false)}
             />
           )}
         </main>

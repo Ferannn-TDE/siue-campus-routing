@@ -48,6 +48,15 @@ export interface AlgorithmStep {
   visited: string[];
   queue: string[];
   message: string;
+  nodesVisited: number;  // cumulative at this step
+  edgesRelaxed: number;  // cumulative relaxation checks at this step
+}
+
+/** Floyd-Warshall run recorded for the heatmap: replay `updates[k]` in order. */
+export interface FloydWarshallTrace {
+  nodes: string[];
+  initial: number[][];          // -1 = no direct edge (infinite)
+  updates: [number, number, number][][]; // per k: [i, j, newDistance]
 }
 
 export interface PathResponse {

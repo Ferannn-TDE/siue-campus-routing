@@ -20,9 +20,10 @@ backend:
 frontend:
 	cd frontend && npm run dev
 
-## test: backend tests
+## test: backend (pytest) and frontend (Vitest) tests
 test:
 	$(PY) -m pytest
+	cd frontend && npm test
 
 ## lint: ruff + ESLint
 lint:

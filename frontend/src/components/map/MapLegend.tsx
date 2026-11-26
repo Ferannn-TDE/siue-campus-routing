@@ -18,7 +18,7 @@ export default function MapLegend() {
     [<line key="e" x1="1" y1="7" x2="17" y2="7" stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="3 3" />, 'Graph edge (straight line)'],
   ];
   return (
-    <div className="absolute left-3 bottom-6 z-[400] rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-sm pointer-events-none">
+    <div className="absolute left-3 top-3 z-[400] rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-sm pointer-events-none">
       <ul className="space-y-1">
         {items.map(([icon, label]) => (
           <li key={label} className="flex items-center gap-2">

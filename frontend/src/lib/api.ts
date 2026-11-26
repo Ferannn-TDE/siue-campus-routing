@@ -1,6 +1,7 @@
 import type {
   AccessibilityInfo,
   ComparisonResponse,
+  FloydWarshallTrace,
   GraphData,
   PathResponse,
   RoutePreferences,
@@ -51,6 +52,12 @@ export const api = {
     request<PathResponse>('/api/path', {
       method: 'POST',
       body: JSON.stringify({ start, end, algorithm, preferences: preferences ?? null }),
+    }),
+
+  getFloydWarshallMatrix: (preferences?: RoutePreferences) =>
+    request<FloydWarshallTrace>('/api/floyd-warshall/matrix', {
+      method: 'POST',
+      body: JSON.stringify({ preferences: preferences ?? null }),
     }),
 
   compareAlgorithms: (start: string, end: string, preferences?: RoutePreferences) =>
