@@ -237,4 +237,4 @@ Built by **Frank Wember**, **Oluwaferanmi (Feran) Odedairo**, and **Shayne Tiema
 
 ## License
 
-[MIT](LICENSE). The copyright line names Oluwaferanmi Odedairo, but this is a team project and the code was written together with Frank Wember and Shayne Tieman.
+[MIT](LICENSE) © 2026 Frank Wember, Oluwaferanmi Odedairo, and Shayne Tieman.
