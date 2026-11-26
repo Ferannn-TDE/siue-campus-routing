@@ -58,25 +58,25 @@ export default function StepVisualizer({
   }
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4">
+    <div className="bg-surface rounded-lg border border-line p-4">
       <div className="flex items-center justify-between mb-4">
-        <h4 className="font-semibold text-gray-900">
+        <h4 className="font-semibold text-ink">
           Step-by-Step Visualization
         </h4>
-        <span className="text-sm text-gray-500">
+        <span className="text-sm text-muted">
           {algorithmName}
         </span>
       </div>
 
       {/* Progress Bar */}
       <div className="mb-4">
-        <div className="flex justify-between text-xs text-gray-500 mb-1">
+        <div className="flex justify-between text-xs text-muted mb-1">
           <span>Step {currentStepIndex + 1}</span>
           <span>{steps.length} total</span>
         </div>
-        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+        <div className="h-2 bg-paper rounded-full overflow-hidden">
           <div
-            className="h-full bg-siue-red transition-all duration-200"
+            className="h-full bg-ink transition-all duration-200"
             style={{ width: `${((currentStepIndex + 1) / steps.length) * 100}%` }}
           />
         </div>
@@ -86,7 +86,7 @@ export default function StepVisualizer({
       <div className="flex items-center justify-center gap-2 mb-4">
         <button
           onClick={reset}
-          className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+          className="p-2 rounded-lg hover:bg-paper transition-colors"
           title="Reset"
         >
           <RotateCcw size={18} />
@@ -94,7 +94,7 @@ export default function StepVisualizer({
         <button
           onClick={() => goToStep(currentStepIndex - 1)}
           disabled={currentStepIndex === 0}
-          className="p-2 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="p-2 rounded-lg hover:bg-paper disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           title="Previous step"
         >
           <SkipBack size={18} />
@@ -102,7 +102,7 @@ export default function StepVisualizer({
         <button
           onClick={() => setIsPlaying(!isPlaying)}
           className={`p-3 rounded-full transition-colors ${
-            isPlaying ? 'bg-red-100 text-red-600' : 'bg-siue-red text-white'
+            isPlaying ? 'bg-paper text-route' : 'bg-ink text-white'
           }`}
           title={isPlaying ? 'Pause' : 'Play'}
         >
@@ -111,7 +111,7 @@ export default function StepVisualizer({
         <button
           onClick={() => goToStep(currentStepIndex + 1)}
           disabled={currentStepIndex === steps.length - 1}
-          className="p-2 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="p-2 rounded-lg hover:bg-paper disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           title="Next step"
         >
           <SkipForward size={18} />
@@ -121,7 +121,7 @@ export default function StepVisualizer({
         <select
           value={playSpeed}
           onChange={(e) => setPlaySpeed(Number(e.target.value))}
-          className="ml-2 text-sm border border-gray-300 rounded-lg px-2 py-1"
+          className="ml-2 text-sm border border-line rounded-lg px-2 py-1"
         >
           <option value={1000}>0.5x</option>
           <option value={500}>1x</option>
@@ -143,16 +143,16 @@ export default function StepVisualizer({
               </span>
             )}
           </div>
-          <p className="text-sm text-gray-700">{currentStep.message}</p>
+          <p className="text-sm text-ink">{currentStep.message}</p>
 
           {/* Additional step info */}
           {currentStep.newDistance !== undefined && (
-            <div className="mt-2 text-xs text-gray-500">
+            <div className="mt-2 text-xs text-muted">
               New distance: {currentStep.newDistance.toFixed(1)}m
             </div>
           )}
           {currentStep.iteration !== undefined && (
-            <div className="mt-1 text-xs text-gray-500">
+            <div className="mt-1 text-xs text-muted">
               Iteration: {currentStep.iteration}
             </div>
           )}
@@ -161,7 +161,7 @@ export default function StepVisualizer({
 
       {/* Step List (collapsed) */}
       <details className="mt-4">
-        <summary className="text-sm text-gray-500 cursor-pointer hover:text-gray-700">
+        <summary className="text-sm text-muted cursor-pointer hover:text-ink">
           View all steps
         </summary>
         <div className="mt-2 max-h-48 overflow-y-auto space-y-1">
@@ -171,8 +171,8 @@ export default function StepVisualizer({
               onClick={() => goToStep(index)}
               className={`w-full text-left px-2 py-1 rounded text-xs transition-colors ${
                 index === currentStepIndex
-                  ? 'bg-siue-red text-white'
-                  : 'hover:bg-gray-100'
+                  ? 'bg-ink text-white'
+                  : 'hover:bg-paper'
               }`}
             >
               <span className="font-mono">{index + 1}.</span> {step.message.slice(0, 50)}
@@ -194,11 +194,11 @@ function getStepBackground(action: string): string {
     case 'found':
       return 'bg-green-50 border border-green-200';
     case 'skip':
-      return 'bg-gray-50 border border-gray-200';
+      return 'bg-paper border border-line';
     case 'iteration':
       return 'bg-purple-50 border border-purple-200';
     default:
-      return 'bg-gray-50 border border-gray-200';
+      return 'bg-paper border border-line';
   }
 }
 
@@ -211,10 +211,10 @@ function getActionBadge(action: string): string {
     case 'found':
       return 'bg-green-100 text-green-800';
     case 'skip':
-      return 'bg-gray-100 text-gray-800';
+      return 'bg-paper text-ink';
     case 'iteration':
       return 'bg-purple-100 text-purple-800';
     default:
-      return 'bg-gray-100 text-gray-800';
+      return 'bg-paper text-ink';
   }
 }

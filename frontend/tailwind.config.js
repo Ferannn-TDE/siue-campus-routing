@@ -1,31 +1,23 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: [
-    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './src/components/**/*.{js,ts,jsx,tsx,mdx}',
-    './src/app/**/*.{js,ts,jsx,tsx,mdx}',
-  ],
+  content: ['./src/**/*.{js,ts,jsx,tsx,mdx}'],
   theme: {
     extend: {
       colors: {
-        siue: {
-          red: '#E31837',
-          darkRed: '#B91C1C',
-          gold: '#FFD700',
-          black: '#1A1A1A',
-        }
+        paper: 'var(--paper)',
+        surface: 'var(--surface)',
+        ink: 'var(--ink)',
+        muted: 'var(--muted)',
+        line: 'var(--line)',
+        route: 'var(--route)',
+        settled: 'var(--settled)',
+        frontier: 'var(--frontier)',
+        unvisited: 'var(--unvisited)',
       },
-      animation: {
-        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'path-draw': 'pathDraw 2s ease-in-out forwards',
+      fontFamily: {
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
       },
-      keyframes: {
-        pathDraw: {
-          '0%': { strokeDashoffset: '1000' },
-          '100%': { strokeDashoffset: '0' },
-        }
-      }
     },
   },
   plugins: [],
-}
+};

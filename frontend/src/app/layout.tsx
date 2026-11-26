@@ -1,21 +1,25 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { Public_Sans } from 'next/font/google';
+import 'leaflet/dist/leaflet.css';
 import './globals.css';
 
+const publicSans = Public_Sans({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
+
 export const metadata: Metadata = {
-  title: 'SIUE Campus Router - Algorithm Visualizer',
-  description: 'Compare pathfinding algorithms (Dijkstra, Floyd-Warshall) on the SIUE campus map',
+  title: 'SIUE Campus Routing',
+  description:
+    'Watch Dijkstra and Floyd-Warshall find walking routes across the SIUE campus, step by step.',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="bg-gray-50 min-h-screen">
-        {children}
-      </body>
+    <html lang="en" className={publicSans.variable}>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

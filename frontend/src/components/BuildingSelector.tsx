@@ -66,7 +66,7 @@ function NodeDropdown({
         ))}
       </>
     ) : (
-      <div className="px-3 py-2 text-gray-500 text-sm">No results found</div>
+      <div className="px-3 py-2 text-muted text-sm">No results found</div>
     );
   }
 
@@ -95,7 +95,7 @@ function NodeGroup({
 }) {
   return (
     <div>
-      <div className="px-3 py-1 bg-gray-50 text-xs font-medium text-gray-500 sticky top-0">
+      <div className="px-3 py-1 bg-paper text-xs font-medium text-muted sticky top-0">
         {TYPE_LABELS[type]}
       </div>
       {nodes.map(node => (
@@ -117,12 +117,12 @@ function NodeItem({
   return (
     <button
       onClick={() => onSelect(node.id)}
-      className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center gap-2 text-sm"
+      className="w-full px-3 py-2 text-left hover:bg-paper flex items-center gap-2 text-sm"
     >
       {TYPE_ICONS[node.type]}
       <span>{node.name}</span>
       {showShortName && (
-        <span className="text-gray-400 text-xs">({node.shortName})</span>
+        <span className="text-muted text-xs">({node.shortName})</span>
       )}
     </button>
   );
@@ -145,12 +145,12 @@ function LocationInput({
 }: LocationInputProps) {
   return (
     <div className="relative">
-      <label className="block text-xs font-medium text-gray-500 mb-1">
+      <label className="block text-xs font-medium text-muted mb-1">
         {label}
       </label>
       <div className="relative">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <div className={`w-3 h-3 rounded-full ${colorClass}`} />
+          <div className={`w-2.5 h-2.5 ${colorClass}`} />
         </div>
         <input
           type="text"
@@ -159,12 +159,12 @@ function LocationInput({
           onFocus={onFocus}
           onBlur={() => setTimeout(onBlur, 200)}
           placeholder="Search buildings..."
-          className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-siue-red focus:border-transparent"
+          className="w-full pl-9 pr-3 py-2 border border-line rounded-lg text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-[var(--focus)] focus:border-transparent"
         />
         {selectedNode && !searchQuery && (
           <button
             onClick={onClear}
-            className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+            className="absolute inset-y-0 right-0 pr-3 flex items-center text-muted hover:text-muted"
           >
             ×
           </button>
@@ -172,7 +172,7 @@ function LocationInput({
       </div>
 
       {isActive && (searchQuery || !selectedNode) && (
-        <div className="absolute z-20 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+        <div className="absolute z-20 w-full mt-1 bg-surface border border-line rounded-lg shadow-lg max-h-60 overflow-y-auto">
           <NodeDropdown
             nodes={filteredNodes}
             searchQuery={searchQuery}
@@ -232,14 +232,14 @@ export default function BuildingSelector({
   const endNode = findNode(selectedEnd);
 
   return (
-    <div className="space-y-4">
-      <h3 className="font-semibold text-gray-700 text-sm">Select Route</h3>
+    <div className="space-y-2">
+      <h3 className="font-medium text-sm">Route</h3>
 
       <LocationInput
-        label="Start Location"
+        label="From"
         value={startSearch || (startNode ? startNode.name : '')}
         selectedNode={startNode}
-        colorClass="bg-green-500"
+        colorClass="rounded-full bg-ink"
         isActive={activeField === 'start'}
         onFocus={() => setActiveField('start')}
         onBlur={() => setActiveField(null)}
@@ -257,15 +257,17 @@ export default function BuildingSelector({
         searchQuery={startSearch}
       />
 
-      <div className="flex justify-center">
+      <div className="flex justify-end -my-2">
         <button
+          type="button"
+          aria-label="Swap start and end"
           onClick={onSwap}
           disabled={!selectedStart && !selectedEnd}
-          className="p-2 rounded-full hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-full hover:bg-paper disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           title="Swap start and end"
         >
           <svg
-            className="w-5 h-5 text-gray-500"
+            className="w-4 h-4 text-muted"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -281,10 +283,10 @@ export default function BuildingSelector({
       </div>
 
       <LocationInput
-        label="End Location"
+        label="To"
         value={endSearch || (endNode ? endNode.name : '')}
         selectedNode={endNode}
-        colorClass="bg-red-500"
+        colorClass="rounded-sm bg-route"
         isActive={activeField === 'end'}
         onFocus={() => setActiveField('end')}
         onBlur={() => setActiveField(null)}

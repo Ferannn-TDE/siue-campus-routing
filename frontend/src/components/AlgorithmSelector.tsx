@@ -1,88 +1,47 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
 import type { AlgorithmType } from '@/types';
 
+export type AlgorithmChoice = AlgorithmType | 'compare';
+
 interface AlgorithmSelectorProps {
-  selectedAlgorithm: AlgorithmType | 'compare';
-  onSelect: (algorithm: AlgorithmType | 'compare') => void;
+  selectedAlgorithm: AlgorithmChoice;
+  onSelect: (algorithm: AlgorithmChoice) => void;
 }
 
-const ALGORITHMS = [
-  {
-    id: 'dijkstra' as const,
-    name: "Dijkstra's",
-    description: 'Classic greedy shortest path',
-    complexity: 'O((V+E) log V)',
-    color: 'bg-blue-500',
-    icon: '🎯',
-  },
-  {
-    id: 'floydWarshall' as const,
-    name: 'Floyd-Warshall',
-    description: 'All-pairs dynamic programming',
-    complexity: 'O(V³)',
-    color: 'bg-purple-500',
-    icon: '🔄',
-  },
-  {
-    id: 'compare' as const,
-    name: 'Compare All',
-    description: 'Run all algorithms and compare',
-    complexity: 'Side by side',
-    color: 'bg-siue-red',
-    icon: '📊',
-  },
+const OPTIONS: { id: AlgorithmChoice; label: string; hint: string }[] = [
+  { id: 'dijkstra', label: 'Dijkstra', hint: 'Greedy. Answers one route per run, O((V+E) log V).' },
+  { id: 'floydWarshall', label: 'Floyd-Warshall', hint: 'Dynamic programming. Computes every route at once, O(V³).' },
+  { id: 'compare', label: 'Compare', hint: 'Runs both on the same route and compares their work.' },
 ];
 
-export default function AlgorithmSelector({
-  selectedAlgorithm,
-  onSelect,
-}: AlgorithmSelectorProps) {
+export default function AlgorithmSelector({ selectedAlgorithm, onSelect }: AlgorithmSelectorProps) {
+  const selected = OPTIONS.find((o) => o.id === selectedAlgorithm) ?? OPTIONS[0];
+
   return (
-    <div className="space-y-3">
-      <h3 className="font-semibold text-gray-700 text-sm">Select Algorithm</h3>
-      <div className="grid grid-cols-2 gap-3">
-        {ALGORITHMS.map((algo) => (
-          <motion.button
-            key={algo.id}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onSelect(algo.id)}
-            className={`
-              algorithm-card p-3 rounded-lg border-2 text-left transition-all
-              ${selectedAlgorithm === algo.id
-                ? 'border-siue-red bg-red-50'
-                : 'border-gray-200 bg-white hover:border-gray-300'
-              }
-            `}
-          >
-            <div className="flex items-start gap-2">
-              <span className="text-xl">{algo.icon}</span>
-              <div className="flex-1 min-w-0">
-                <div className="font-medium text-gray-900 text-sm leading-snug">
-                  {algo.name}
-                </div>
-                <div className="text-xs text-gray-500 leading-snug">
-                  {algo.description}
-                </div>
-                <div className="mt-1">
-                  <span className={`
-                    inline-block px-1.5 py-0.5 rounded text-xs font-mono
-                    ${selectedAlgorithm === algo.id
-                      ? 'bg-siue-red text-white'
-                      : 'bg-gray-100 text-gray-600'
-                    }
-                  `}>
-                    {algo.complexity}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </motion.button>
-        ))}
+    <fieldset>
+      <legend className="text-sm font-medium mb-2">Algorithm</legend>
+      <div role="radiogroup" aria-label="Algorithm" className="grid grid-cols-3 rounded-lg bg-paper p-1 border border-line">
+        {OPTIONS.map((option) => {
+          const active = option.id === selectedAlgorithm;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onSelect(option.id)}
+              className={`px-1.5 py-1.5 text-[13px] whitespace-nowrap rounded-md transition-colors ${
+                active ? 'bg-surface text-ink shadow-sm font-medium' : 'text-muted hover:text-ink'
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
       </div>
-    </div>
+      <p className="mt-1.5 text-xs text-muted">{selected.hint}</p>
+    </fieldset>
   );
 }

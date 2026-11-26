@@ -2,244 +2,220 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens. Every colour in the UI and on the map comes from here, so
+ * dark mode only has to redefine this block.
+ *
+ * State colours are from the Okabe-Ito colour-blind-safe set and are always
+ * paired with a shape difference (filled dot vs. ring vs. thick line).
+ */
 :root {
-  --siue-red: #E31837;
-  --siue-dark-red: #B91C1C;
-  --siue-gold: #FFD700;
+  --paper: #f5f6f4;
+  --surface: #ffffff;
+  --ink: #1f2733;
+  --muted: #6b7480;
+  --line: #dde1e5;
+  --route: #c8102e;
+  --settled: #2e6db4;
+  --frontier: #e3a22f;
+  --unvisited: #b8bec6;
+  --focus: #2e6db4;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --paper: #151b25;
+  --surface: #1c2430;
+  --ink: #e6e9ee;
+  --muted: #9aa3af;
+  --line: #2c3644;
+  --route: #e5484d;
+  --settled: #5b9be0;
+  --frontier: #f0b44c;
+  --unvisited: #4a5563;
+  --focus: #8cb8ec;
+  color-scheme: dark;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-feature-settings: 'kern';
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
-::-webkit-scrollbar-track {
-  background: #f1f1f1;
-  border-radius: 4px;
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 4px;
+/* Thin scrollbars inside panels */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #a1a1a1;
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 9999px;
+  animation: spin 0.9s linear infinite;
 }
 
-/* Node styles */
-.node-academic {
-  fill: #dc2626;
-}
-
-.node-residential {
-  fill: #2563eb;
-}
-
-.node-athletic {
-  fill: #16a34a;
-}
-
-.node-parking {
-  fill: #9333ea;
-}
-
-.node-other {
-  fill: #64748b;
-}
-
-/* Path animation */
-@keyframes drawPath {
-  from {
-    stroke-dashoffset: 1000;
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
+}
+
+/* ---- Map overlays (Leaflet SVG paths get these classes) ---------------- */
+
+.graph-edge {
+  stroke: var(--muted);
+  stroke-opacity: 0.35;
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+}
+
+.route-line {
+  stroke: var(--route);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.route-line.route-draw {
+  stroke-dasharray: 4000;
+  stroke-dashoffset: 4000;
+  animation: drawRoute 1.6s ease-in-out forwards;
+}
+
+@keyframes drawRoute {
   to {
     stroke-dashoffset: 0;
   }
 }
 
-.path-animated {
-  stroke-dasharray: 1000;
-  animation: drawPath 2s ease-in-out forwards;
+.node {
+  cursor: pointer;
+  transition: fill 0.25s, stroke 0.25s;
+  stroke: var(--surface);
+  stroke-width: 1.5;
 }
 
-/* Pulse animation for visited nodes — applied to the <g> element.
-   transform-box: fill-box makes scale() use the group's own bounding box
-   as the transform origin, so it pulses in-place without shifting the graph. */
+.node-unvisited {
+  fill: var(--unvisited);
+}
+
+.node-settled {
+  fill: var(--settled);
+}
+
+/* Frontier: hollow ring */
+.node-frontier {
+  fill: var(--surface);
+  stroke: var(--frontier);
+  stroke-width: 3;
+}
+
+.node-route {
+  fill: var(--surface);
+  stroke: var(--route);
+  stroke-width: 3;
+}
+
+.node-current {
+  fill: var(--frontier);
+  stroke: var(--ink);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nodePulse 0.6s ease-out;
+}
+
 @keyframes nodePulse {
-  0%, 100% {
+  0% {
     transform: scale(1);
-    opacity: 1;
   }
-  50% {
-    transform: scale(1.2);
-    opacity: 0.8;
+  40% {
+    transform: scale(1.5);
+  }
+  100% {
+    transform: scale(1);
   }
 }
 
-.node-visiting {
-  animation: nodePulse 0.5s ease-in-out;
-  transform-box: fill-box;
-  transform-origin: center;
+/* Start / end pins (Leaflet divIcons) */
+.pin {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 700 12px/1 var(--font-sans), system-ui, sans-serif;
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
 
-/* Algorithm card hover effects */
-.algorithm-card {
-  transition: all 0.2s ease-in-out;
-}
-
-.algorithm-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
-}
-
-/* Step highlight */
-.step-highlight {
-  background: linear-gradient(90deg, rgba(227, 24, 55, 0.1) 0%, transparent 100%);
-  border-left: 3px solid var(--siue-red);
-}
-
-/* Comparison bar chart */
-.comparison-bar {
-  transition: width 0.5s ease-out;
-}
-
-/* Node tooltip */
-.node-tooltip {
-  position: absolute;
-  background: white;
-  border: 1px solid #e5e7eb;
+.pin-end {
   border-radius: 6px;
-  padding: 8px 12px;
+  background: var(--route);
+}
+
+/* Leaflet chrome in our palette */
+.leaflet-container {
+  background: var(--paper);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.leaflet-tooltip.building-tooltip {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
   font-size: 12px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  pointer-events: none;
-  z-index: 100;
+  padding: 4px 8px;
 }
 
-/* Loading spinner */
-.spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid #f3f3f3;
-  border-top: 3px solid var(--siue-red);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
+.leaflet-tooltip.building-tooltip::before {
+  display: none;
 }
 
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
+.leaflet-control-attribution {
+  font-size: 10px;
 }
 
-/* Zoom and pan enhancements */
-.map-controls button {
-  transition: all 0.2s ease-in-out;
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
 }
 
-.map-controls button:hover {
-  transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+:root[data-theme='dark'] .leaflet-control-attribution {
+  background: rgb(28 36 48 / 0.8);
+  color: var(--muted);
 }
 
-.map-controls button:active {
-  transform: scale(0.98);
+:root[data-theme='dark'] .leaflet-control-attribution a {
+  color: var(--ink);
 }
 
-/* Smooth transitions for nodes and edges */
-svg circle, svg line, svg text {
-  transition: fill 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-              stroke 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-              opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-              r 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Grid fade effect */
-.grid-pattern {
-  opacity: 0.6;
-  transition: opacity 0.3s ease;
-}
-
-/* Node hover effect — transform-box: fill-box makes transform-origin relative
-   to the circle's own bounding box, not the SVG viewport origin. */
-svg g:hover circle {
-  filter: brightness(1.15) drop-shadow(0 2px 8px rgba(0,0,0,0.3)) !important;
-  transform: scale(1.15);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-/* Improved label readability */
-svg text {
-  text-shadow: 0 0 3px white, 0 0 3px white, 0 0 3px white;
-}
-
-/* Custom scrollbar for panels */
-.scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
-}
-
-.scrollbar-thin::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 3px;
-}
-
-.scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.3);
-}
-
-/* Mobile optimizations */
-@media (max-width: 768px) {
-  .map-controls {
-    gap: 0.5rem;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-
-  .map-controls button {
-    padding: 0.5rem;
-  }
-
-  svg text {
-    font-size: 8px !important;
-  }
-
-  .node-tooltip {
-    font-size: 10px;
-    padding: 6px 10px;
-  }
-}
-
-/* Backdrop blur support */
-@supports (backdrop-filter: blur(10px)) {
-  .backdrop-blur-sm {
-    backdrop-filter: blur(10px);
-  }
-}
-
-/* Smooth panel transitions */
-.panel-transition {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Result modal animation enhancement */
-@keyframes slideInFromRight {
-  from {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-.result-modal-enter {
-  animation: slideInFromRight 0.3s ease-out;
 }

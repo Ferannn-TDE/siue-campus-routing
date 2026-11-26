@@ -1,482 +1,297 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
-import type { PathResponse, ComparisonResponse, AccessibilityInfo, RoutePreferences } from '@/types';
+import { Accessibility, AlertTriangle, ArrowUpDown, Footprints, Users } from 'lucide-react';
+import type { AccessibilityInfo, ComparisonResponse, PathResponse, RoutePreferences } from '@/types';
 
 interface ResultsPanelProps {
   result: PathResponse | null;
   comparison: ComparisonResponse | null;
-  isLoading: boolean;
-  accessibilityData?: Record<string, AccessibilityInfo>;
-  preferences?: RoutePreferences;
+  accessibilityData: Record<string, AccessibilityInfo>;
+  preferences: RoutePreferences;
 }
 
-export default function ResultsPanel({
-  result, comparison, isLoading, accessibilityData = {}, preferences,
-}: ResultsPanelProps) {
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="spinner" />
-      </div>
-    );
-  }
-
+export default function ResultsPanel({ result, comparison, accessibilityData, preferences }: ResultsPanelProps) {
   if (comparison) {
     return <ComparisonView comparison={comparison} accessibilityData={accessibilityData} preferences={preferences} />;
   }
-
   if (result) {
-    return <SingleResultView result={result} accessibilityData={accessibilityData} preferences={preferences} />;
+    return <SingleView result={result} accessibilityData={accessibilityData} preferences={preferences} />;
   }
-
-  return (
-    <div className="text-center py-12 text-gray-500">
-      <p className="text-sm">No results yet. Select locations and find a path to see analysis.</p>
-    </div>
-  );
+  return null;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function computePathAccessibility(
-  path: string[],
-  accessibilityData: Record<string, AccessibilityInfo>
-): { rating: number; wheelchairOk: boolean; totalStairs: number; hasElevator: boolean; issues: string[] } {
-  if (path.length === 0) return { rating: 10, wheelchairOk: true, totalStairs: 0, hasElevator: false, issues: [] };
+const fmtMeters = (m: number) => `${m.toLocaleString(undefined, { maximumFractionDigits: 1 })} m`;
+const fmtMs = (ms: number) => `${ms.toFixed(3)} ms`;
 
-  let ratingSum = 0, ratingCount = 0, totalStairs = 0, hasElevator = false;
-  let wheelchairOk = true;
-  const issues: string[] = [];
+function minStairs(info: AccessibilityInfo) {
+  return Math.min(...(info.entrances ?? []).map((e) => e.stairs_count ?? 0), Infinity) || 0;
+}
 
-  for (const bid of path) {
-    const info = accessibilityData[bid];
-    if (!info) continue;
-    ratingSum += info.accessibility_rating;
-    ratingCount++;
-    if (!info.wheelchair_accessible) {
-      wheelchairOk = false;
-      issues.push(`${info.building_name}: not wheelchair accessible`);
-    }
-    if (info.elevators?.count > 0) hasElevator = true;
-    const minStairs = Math.min(...(info.entrances || []).map(e => e.stairs_count ?? 0));
-    totalStairs += minStairs;
-  }
-
+function routeAccessibility(path: string[], data: Record<string, AccessibilityInfo>) {
+  const infos = path.map((id) => data[id]).filter(Boolean);
+  if (infos.length === 0) return null;
   return {
-    rating: ratingCount > 0 ? Math.round(ratingSum / ratingCount) : 0,
-    wheelchairOk,
-    totalStairs,
-    hasElevator,
-    issues,
+    rating: Math.round(infos.reduce((s, i) => s + i.accessibility_rating, 0) / infos.length),
+    stairs: infos.reduce((s, i) => s + minStairs(i), 0),
+    elevator: infos.some((i) => i.elevators?.count > 0),
+    problems: infos.filter((i) => !i.wheelchair_accessible).map((i) => i.building_name),
   };
 }
 
-function ratingColor(r: number) {
-  if (r >= 9) return 'text-green-600';
-  if (r >= 7) return 'text-yellow-600';
-  if (r >= 5) return 'text-orange-500';
-  return 'text-red-600';
-}
-
-function ratingLabel(r: number) {
-  if (r >= 9) return 'Excellent';
-  if (r >= 7) return 'Good';
-  if (r >= 5) return 'Moderate';
-  return 'Poor';
-}
-
 function crowdLabel(mult: number) {
-  if (mult >= 1.7) return { text: 'Very busy', color: 'text-red-600', icon: '🔴' };
-  if (mult >= 1.4) return { text: 'Busy', color: 'text-orange-500', icon: '🟠' };
-  if (mult >= 1.1) return { text: 'Moderate', color: 'text-yellow-600', icon: '🟡' };
-  return { text: 'Quiet', color: 'text-green-600', icon: '🟢' };
+  if (mult >= 1.7) return 'Very busy';
+  if (mult >= 1.4) return 'Busy';
+  if (mult >= 1.1) return 'Moderate';
+  return 'Quiet';
 }
 
-// ── Accessibility badge ───────────────────────────────────────────────────────
+function activePreferences(p: RoutePreferences): string[] {
+  return [
+    p.wheelchair_only && 'Wheelchair accessible only',
+    p.avoid_stairs && `Minimise stairs${p.max_stairs < 999 ? ` (max ${p.max_stairs})` : ''}`,
+    p.departure_time && `Leaving at ${p.departure_time}`,
+  ].filter((x): x is string => Boolean(x));
+}
 
-function AccessibilityBadge({ path, accessibilityData }: { path: string[]; accessibilityData: Record<string, AccessibilityInfo> }) {
-  const info = computePathAccessibility(path, accessibilityData);
-  if (!info.rating) return null;
+// ── Building blocks ──────────────────────────────────────────────────────────
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
-      <h5 className="text-sm font-semibold text-gray-700">Accessibility Along Route</h5>
-      <div className="flex items-center justify-between">
-        <div>
-          <span className={`text-2xl font-bold ${ratingColor(info.rating)}`}>{info.rating}</span>
-          <span className="text-gray-400 text-sm">/10</span>
-        </div>
-        <span className={`text-sm font-medium px-2 py-1 rounded-full ${
-          info.rating >= 9 ? 'bg-green-50 text-green-700' :
-          info.rating >= 7 ? 'bg-yellow-50 text-yellow-700' :
-          info.rating >= 5 ? 'bg-orange-50 text-orange-700' : 'bg-red-50 text-red-700'
-        }`}>
-          {ratingLabel(info.rating)}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="flex items-center gap-1.5">
-          <span>{info.wheelchairOk ? '✅' : '⚠️'}</span>
-          <span className="text-gray-600">Wheelchair {info.wheelchairOk ? 'accessible' : 'issues found'}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span>{info.hasElevator ? '🛗' : '—'}</span>
-          <span className="text-gray-600">{info.hasElevator ? 'Elevator available' : 'No elevator'}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span>🚶</span>
-          <span className="text-gray-600">{info.totalStairs} total stairs</span>
-        </div>
-      </div>
-
-      {info.issues.length > 0 && (
-        <div className="bg-orange-50 rounded p-2">
-          {info.issues.map((issue, i) => (
-            <p key={i} className="text-xs text-orange-700">⚠️ {issue}</p>
-          ))}
-        </div>
-      )}
-    </div>
+    <section className="py-4 border-t border-line first:border-t-0 first:pt-0">
+      <h3 className="text-sm font-medium mb-2">{title}</h3>
+      {children}
+    </section>
   );
 }
 
-// ── Crowd / schedule badge ────────────────────────────────────────────────────
-
-function CrowdBadge({ crowdMultiplier, departureTime }: { crowdMultiplier: number; departureTime?: string }) {
-  if (!departureTime) return null;
-  const cl = crowdLabel(crowdMultiplier);
-
+function NoPath({ message, preferences }: { message: string; preferences: RoutePreferences }) {
+  const prefs = activePreferences(preferences);
   return (
-    <div className="bg-white border border-gray-300 rounded-lg p-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-xs text-gray-500 mb-0.5">Crowd at {departureTime}</p>
-          <p className={`text-sm font-semibold ${cl.color}`}>{cl.icon} {cl.text}</p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs text-gray-500">Speed multiplier</p>
-          <p className="text-base font-bold text-gray-900 font-mono">×{crowdMultiplier.toFixed(1)}</p>
-        </div>
-      </div>
-      {crowdMultiplier > 1 && (
-        <p className="text-xs text-gray-400 mt-1.5">
-          Effective travel time ≈ {crowdMultiplier.toFixed(1)}× base distance
+    <div role="status" className="rounded-lg border border-line bg-paper p-4">
+      <p className="font-medium">No route found</p>
+      <p className="text-sm text-muted mt-1">{message}</p>
+      {prefs.length > 0 && (
+        <p className="text-sm text-muted mt-2">
+          Active preferences: {prefs.join(', ').toLowerCase()}. Try relaxing one of them.
         </p>
       )}
     </div>
   );
 }
 
-// ── Preferences-applied notice ────────────────────────────────────────────────
-
-function PreferencesNotice({ preferences }: { preferences?: RoutePreferences }) {
-  if (!preferences) return null;
-  const active = [
-    preferences.wheelchair_only && 'wheelchair accessible only',
-    preferences.avoid_stairs && `minimize stairs${preferences.max_stairs < 999 ? ` (max ${preferences.max_stairs})` : ''}`,
-    preferences.departure_time && `departure ${preferences.departure_time}`,
-  ].filter(Boolean);
-  if (!active.length) return null;
-
-  return (
-    <div className="bg-siue-red/5 border border-siue-red/20 rounded-lg p-3">
-      <p className="text-xs font-semibold text-siue-red mb-1">Preferences applied to this route</p>
-      <ul className="text-xs text-gray-600 space-y-0.5">
-        {active.map((a, i) => <li key={i}>• {a}</li>)}
-      </ul>
-    </div>
-  );
-}
-
-// ── Route cost note ───────────────────────────────────────────────────────────
-
-function RouteCostNote({ result }: { result: PathResponse }) {
-  if (!result.preferencesApplied || Math.abs(result.routeCost - result.totalDistance) < 0.05) return null;
-  return (
-    <p className="text-xs text-gray-500">
-      Your preferences changed the route cost to {result.routeCost.toFixed(1)} (crowd and stair
-      penalties). The algorithm minimised that cost; the distance above is the real walking distance.
-    </p>
-  );
-}
-
-// ── Single result view ────────────────────────────────────────────────────────
-
-function SingleResultView({
-  result, accessibilityData, preferences,
-}: { result: PathResponse; accessibilityData: Record<string, AccessibilityInfo>; preferences?: RoutePreferences }) {
-  if (!result.success) {
-    return (
-      <div className="bg-gray-100 border border-gray-300 rounded-lg p-4">
-        <div className="text-gray-900 font-semibold">No Path Found</div>
-        <div className="text-gray-600 text-sm mt-1">{result.errorMessage}</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <h4 className="text-lg font-semibold text-gray-900 mb-1">{result.algorithm}</h4>
-        <p className="text-sm text-gray-600">Optimal path found successfully</p>
-      </div>
-
-      <PreferencesNotice preferences={preferences} />
-
-      {/* Key Metrics */}
-      <div className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
-        <h5 className="text-sm font-semibold text-gray-700 mb-3">Performance Metrics</h5>
-        <MetricRow label="Total Distance" value={`${result.totalDistance.toFixed(1)} m`} description="Real walking distance along the route" />
-        <RouteCostNote result={result} />
-        <div className="border-t border-gray-200" />
-        <MetricRow label="Execution Time" value={`${result.executionTimeMs.toFixed(3)} ms`} description="Algorithm processing time" />
-        <div className="border-t border-gray-200" />
-        <MetricRow label="Nodes Visited" value={result.nodesVisited.toString()} description="Buildings explored during search" />
-        <div className="border-t border-gray-200" />
-        <MetricRow label="Relaxation Checks" value={result.edgesRelaxed.toLocaleString()} description="Candidate distances compared (dist[u] + w < dist[v])" />
-      </div>
-
-      {/* Crowd info */}
-      {result.crowdMultiplier !== undefined && preferences?.departure_time && (
-        <CrowdBadge crowdMultiplier={result.crowdMultiplier} departureTime={preferences.departure_time} />
-      )}
-
-      {/* Accessibility */}
-      <AccessibilityBadge path={result.path} accessibilityData={accessibilityData} />
-
-      {/* Route Path */}
-      <div className="bg-white border border-gray-300 rounded-lg p-4">
-        <h5 className="text-sm font-semibold text-gray-700 mb-3">Route ({result.pathNames.length} stops)</h5>
-        <div className="space-y-2">
-          {result.pathNames.map((name, i) => {
-            const bid = result.path[i];
-            const acc = accessibilityData[bid];
-            return (
-              <div key={i} className="flex items-center gap-3">
-                <div className="flex-shrink-0 w-6 h-6 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-medium">
-                  {i + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm text-gray-700 truncate">{name}</div>
-                  {acc && (
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className={`text-xs ${ratingColor(acc.accessibility_rating)}`}>
-                        ♿ {acc.accessibility_rating}/10
-                      </span>
-                      {acc.elevators?.count > 0 && <span className="text-xs text-gray-400">🛗</span>}
-                      {Math.min(...(acc.entrances || []).map(e => e.stairs_count ?? 0)) > 0 && (
-                        <span className="text-xs text-gray-400">
-                          🚶 {Math.min(...acc.entrances.map(e => e.stairs_count ?? 0))} stairs
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Comparison view ───────────────────────────────────────────────────────────
-
-function ComparisonView({
-  comparison, accessibilityData, preferences,
-}: { comparison: ComparisonResponse; accessibilityData: Record<string, AccessibilityInfo>; preferences?: RoutePreferences }) {
-  if (!comparison.dijkstra.success && !comparison.floydWarshall.success) {
-    return (
-      <div className="space-y-4">
-        <div className="bg-gray-100 border border-gray-300 rounded-lg p-4">
-          <div className="text-gray-900 font-semibold">No Path Found</div>
-          <div className="text-gray-600 text-sm mt-1">{comparison.dijkstra.errorMessage}</div>
-        </div>
-        <PreferencesNotice preferences={preferences} />
-      </div>
-    );
-  }
-
-  const algorithms = [
-    { key: 'dijkstra', data: comparison.dijkstra, name: "Dijkstra's Algorithm" },
-    { key: 'floydWarshall', data: comparison.floydWarshall, name: 'Floyd-Warshall' },
-  ];
-
-  const maxTime = Math.max(...algorithms.map(a => a.data.executionTimeMs));
-  const maxNodes = Math.max(...algorithms.map(a => a.data.nodesVisited));
-  const winnerName = algorithms.find(a => a.key === comparison.winner)?.name || 'Unknown';
-
-  // Use the winner path for accessibility display
-  const winnerData = algorithms.find(a => a.key === comparison.winner)?.data;
-
-  return (
-    <div className="space-y-4">
-      {/* Summary */}
-      <div className="bg-gray-900 text-white rounded-lg p-4">
-        <div className="text-xs uppercase tracking-wide text-gray-400 mb-1">Most Efficient</div>
-        <div className="text-lg font-semibold">{winnerName}</div>
-        <div className="text-xs text-gray-300 mt-2 leading-relaxed">
-          {comparison.summary.analysis}
-        </div>
-      </div>
-
-      <PreferencesNotice preferences={preferences} />
-
-      {/* Crowd / schedule row */}
-      {comparison.summary.crowdMultiplier !== undefined && preferences?.departure_time && (
-        <CrowdBadge
-          crowdMultiplier={comparison.summary.crowdMultiplier as number}
-          departureTime={preferences.departure_time}
-        />
-      )}
-
-      {/* Path Distance */}
-      <div className="bg-white border border-gray-300 rounded-lg p-4">
-        <h5 className="text-sm font-semibold text-gray-700 mb-2">Shortest Path Distance</h5>
-        <div className="text-2xl font-bold text-gray-900 mb-1">
-          {comparison.dijkstra.totalDistance.toFixed(1)} m
-        </div>
-        {comparison.summary.allPathsEqual && (
-          <p className="text-xs text-gray-600">Both algorithms found an optimal path of the same cost</p>
-        )}
-        <RouteCostNote result={comparison.dijkstra} />
-      </div>
-
-      {/* Execution Time */}
-      <div className="bg-white border border-gray-300 rounded-lg p-4">
-        <h5 className="text-sm font-semibold text-gray-700 mb-3">Execution Time</h5>
-        <p className="text-xs text-gray-500 mb-4">Lower is faster</p>
-        <div className="space-y-4">
-          {algorithms.map(({ key, data, name }) => (
-            <div key={key}>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="font-medium text-gray-700">{name}</span>
-                <span className="text-gray-900 font-mono">{data.executionTimeMs.toFixed(3)} ms</span>
-              </div>
-              <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(data.executionTimeMs / maxTime) * 100}%` }}
-                  transition={{ duration: 0.6, ease: 'easeOut' }}
-                  className="h-full bg-gray-700 rounded-full"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Nodes Visited */}
-      <div className="bg-white border border-gray-300 rounded-lg p-4">
-        <h5 className="text-sm font-semibold text-gray-700 mb-3">Search Efficiency</h5>
-        <p className="text-xs text-gray-500 mb-4">Buildings explored (lower = more efficient)</p>
-        <div className="space-y-4">
-          {algorithms.map(({ key, data, name }) => (
-            <div key={key}>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="font-medium text-gray-700">{name}</span>
-                <span className="text-gray-900 font-mono">{data.nodesVisited} buildings</span>
-              </div>
-              <div className="h-3 bg-gray-200 rounded-full overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(data.nodesVisited / maxNodes) * 100}%` }}
-                  transition={{ duration: 0.6, ease: 'easeOut', delay: 0.1 }}
-                  className="h-full bg-gray-700 rounded-full"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Accessibility for winner's path */}
-      {winnerData && winnerData.path.length > 0 && (
-        <AccessibilityBadge path={winnerData.path} accessibilityData={accessibilityData} />
-      )}
-
-      {/* Detailed stats */}
-      <div className="space-y-3">
-        <h5 className="text-sm font-semibold text-gray-700">Detailed Statistics</h5>
-        {algorithms.map(({ key, data, name }) => {
-          const accInfo = computePathAccessibility(data.path, accessibilityData);
-          return (
-            <details key={key} className="bg-white border border-gray-300 rounded-lg">
-              <summary className="p-3 cursor-pointer hover:bg-gray-50 flex items-center justify-between font-medium text-sm text-gray-700">
-                <span>{name}</span>
-                <span className="text-gray-500 font-normal">
-                  {data.success ? `${data.totalDistance.toFixed(1)}m` : 'Failed'}
-                </span>
-              </summary>
-              <div className="px-4 pb-4 pt-2 border-t border-gray-200 space-y-3">
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <div className="text-gray-500 text-xs mb-1">Algorithm Steps</div>
-                    <div className="font-mono text-gray-900">{data.steps.length}</div>
-                  </div>
-                  <div>
-                    <div className="text-gray-500 text-xs mb-1">Relaxation Checks</div>
-                    <div className="font-mono text-gray-900">{data.edgesRelaxed.toLocaleString()}</div>
-                  </div>
-                  {accInfo.rating > 0 && (
-                    <>
-                      <div>
-                        <div className="text-gray-500 text-xs mb-1">Accessibility</div>
-                        <div className={`font-medium text-sm ${ratingColor(accInfo.rating)}`}>
-                          {accInfo.rating}/10 {ratingLabel(accInfo.rating)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-gray-500 text-xs mb-1">Total Stairs</div>
-                        <div className="font-mono text-gray-900">{accInfo.totalStairs}</div>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <div>
-                  <div className="text-gray-500 text-xs mb-2">Complete Route</div>
-                  <div className="space-y-1.5">
-                    {data.pathNames.map((buildingName, i) => {
-                      const bid = data.path[i];
-                      const acc = accessibilityData[bid];
-                      return (
-                        <div key={i} className="flex items-center gap-2 text-xs">
-                          <div className="flex-shrink-0 w-5 h-5 rounded-full bg-gray-200 flex items-center justify-center text-[10px] font-medium text-gray-700">
-                            {i + 1}
-                          </div>
-                          <span className="text-gray-700 flex-1 truncate">{buildingName}</span>
-                          {acc && (
-                            <span className={`text-[10px] font-medium ${ratingColor(acc.accessibility_rating)}`}>
-                              ♿{acc.accessibility_rating}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </details>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function MetricRow({ label, value, description }: { label: string; value: string; description: string }) {
+function Distance({ result }: { result: PathResponse }) {
+  const costChanged = result.preferencesApplied && Math.abs(result.routeCost - result.totalDistance) >= 0.05;
   return (
     <div>
-      <div className="flex justify-between items-baseline mb-1">
-        <span className="text-sm font-medium text-gray-700">{label}</span>
-        <span className="text-base font-semibold text-gray-900 font-mono">{value}</span>
-      </div>
-      <div className="text-xs text-gray-500">{description}</div>
+      <p className="text-3xl font-semibold tracking-tight tabular">{fmtMeters(result.totalDistance)}</p>
+      <p className="text-sm text-muted">
+        Walking distance, {result.path.length - 1} {result.path.length === 2 ? 'segment' : 'segments'}
+      </p>
+      {costChanged && (
+        <p className="text-xs text-muted mt-2 leading-relaxed">
+          Your preferences raised the route cost to <span className="tabular">{result.routeCost.toFixed(1)}</span>.
+          The algorithm minimised that cost; the distance above is the real walk.
+        </p>
+      )}
     </div>
   );
 }
 
+function Conditions({
+  path,
+  data,
+  crowd,
+  preferences,
+}: {
+  path: string[];
+  data: Record<string, AccessibilityInfo>;
+  crowd: number;
+  preferences: RoutePreferences;
+}) {
+  const access = routeAccessibility(path, data);
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {access && (
+        <li className="flex gap-2">
+          <Accessibility size={16} className="text-muted shrink-0 mt-0.5" aria-hidden />
+          <span>
+            Accessibility {access.rating}/10, {access.stairs} entrance stairs,{' '}
+            {access.elevator ? 'elevator available' : 'no elevator'}
+          </span>
+        </li>
+      )}
+      {access?.problems.map((name) => (
+        <li key={name} className="flex gap-2">
+          <AlertTriangle size={16} className="text-frontier shrink-0 mt-0.5" aria-hidden />
+          <span>{name} is not wheelchair accessible</span>
+        </li>
+      ))}
+      {preferences.departure_time && (
+        <li className="flex gap-2">
+          <Users size={16} className="text-muted shrink-0 mt-0.5" aria-hidden />
+          <span>
+            {crowdLabel(crowd)} at {preferences.departure_time}, crowd multiplier ×{crowd.toFixed(1)}
+          </span>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function Stops({ result, data }: { result: PathResponse; data: Record<string, AccessibilityInfo> }) {
+  return (
+    <ol className="space-y-1">
+      {result.pathNames.map((name, i) => {
+        const info = data[result.path[i]];
+        const stairs = info ? minStairs(info) : 0;
+        const marker =
+          i === 0
+            ? 'rounded-full bg-ink'
+            : i === result.pathNames.length - 1
+              ? 'rounded-sm bg-route'
+              : 'rounded-full border-2 border-route bg-surface';
+        return (
+          <li key={result.path[i]} className="flex items-center gap-2.5 text-sm">
+            <span aria-hidden className={`w-2.5 h-2.5 shrink-0 ${marker}`} />
+            <span className="flex-1 truncate">{name}</span>
+            {stairs > 0 && (
+              <span className="text-xs text-muted flex items-center gap-1">
+                <Footprints size={12} aria-hidden />
+                {stairs}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="text-sm font-medium tabular">{value}</dd>
+    </div>
+  );
+}
+
+// ── Views ────────────────────────────────────────────────────────────────────
+
+function SingleView({
+  result,
+  accessibilityData,
+  preferences,
+}: {
+  result: PathResponse;
+  accessibilityData: Record<string, AccessibilityInfo>;
+  preferences: RoutePreferences;
+}) {
+  if (!result.success) return <NoPath message={result.errorMessage} preferences={preferences} />;
+
+  return (
+    <div>
+      <Section title={result.algorithm}>
+        <Distance result={result} />
+        <dl className="grid grid-cols-3 gap-2 mt-4">
+          <Metric label="Run time" value={fmtMs(result.executionTimeMs)} />
+          <Metric label="Nodes visited" value={result.nodesVisited.toLocaleString()} />
+          <Metric label="Relaxation checks" value={result.edgesRelaxed.toLocaleString()} />
+        </dl>
+      </Section>
+      <Section title="Along the way">
+        <Conditions
+          path={result.path}
+          data={accessibilityData}
+          crowd={result.crowdMultiplier ?? 1}
+          preferences={preferences}
+        />
+      </Section>
+      <Section title="Stops">
+        <Stops result={result} data={accessibilityData} />
+      </Section>
+    </div>
+  );
+}
+
+function Bars({
+  rows,
+  format,
+}: {
+  rows: { label: string; value: number }[];
+  format: (v: number) => string;
+}) {
+  const max = Math.max(...rows.map((r) => r.value), Number.EPSILON);
+  return (
+    <div className="space-y-2">
+      {rows.map((r) => (
+        <div key={r.label}>
+          <div className="flex justify-between text-sm">
+            <span>{r.label}</span>
+            <span className="tabular">{format(r.value)}</span>
+          </div>
+          <div className="h-1.5 mt-1 rounded-full bg-paper overflow-hidden">
+            <div className="h-full bg-ink rounded-full" style={{ width: `${(r.value / max) * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ComparisonView({
+  comparison,
+  accessibilityData,
+  preferences,
+}: {
+  comparison: ComparisonResponse;
+  accessibilityData: Record<string, AccessibilityInfo>;
+  preferences: RoutePreferences;
+}) {
+  const { dijkstra: d, floydWarshall: fw } = comparison;
+  if (!d.success && !fw.success) return <NoPath message={d.errorMessage} preferences={preferences} />;
+
+  return (
+    <div>
+      <Section title="Route">
+        <Distance result={d} />
+        <p className="text-xs text-muted mt-2">
+          {comparison.summary.allPathsEqual
+            ? 'Both algorithms found a route of the same cost.'
+            : 'The algorithms disagree on the route cost.'}
+        </p>
+      </Section>
+      <Section title="Run time">
+        <Bars
+          rows={[
+            { label: 'Dijkstra', value: d.executionTimeMs },
+            { label: 'Floyd-Warshall', value: fw.executionTimeMs },
+          ]}
+          format={fmtMs}
+        />
+      </Section>
+      <Section title="Work done">
+        <Bars
+          rows={[
+            { label: 'Dijkstra', value: d.edgesRelaxed },
+            { label: 'Floyd-Warshall', value: fw.edgesRelaxed },
+          ]}
+          format={(v) => `${v.toLocaleString()} checks`}
+        />
+        <p className="text-xs text-muted mt-2 flex gap-1.5">
+          <ArrowUpDown size={12} className="mt-0.5 shrink-0" aria-hidden />
+          Dijkstra settled {d.nodesVisited} of 57 buildings; Floyd-Warshall always uses all {fw.nodesVisited}.
+        </p>
+      </Section>
+      <Section title="Along the way">
+        <Conditions path={d.path} data={accessibilityData} crowd={d.crowdMultiplier ?? 1} preferences={preferences} />
+      </Section>
+      <Section title="Stops">
+        <Stops result={d} data={accessibilityData} />
+      </Section>
+    </div>
+  );
+}
