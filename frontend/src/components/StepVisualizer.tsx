@@ -151,11 +151,6 @@ export default function StepVisualizer({
               New distance: {currentStep.newDistance.toFixed(1)}m
             </div>
           )}
-          {currentStep.heuristic !== undefined && (
-            <div className="mt-1 text-xs text-gray-500">
-              Heuristic: {currentStep.heuristic.toFixed(1)}
-            </div>
-          )}
           {currentStep.iteration !== undefined && (
             <div className="mt-1 text-xs text-gray-500">
               Iteration: {currentStep.iteration}

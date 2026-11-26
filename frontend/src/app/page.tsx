@@ -189,7 +189,7 @@ export default function Home() {
           <p className="text-gray-600 mb-4">{error}</p>
           <p className="text-sm text-gray-500 mb-4">
             Make sure the Python backend is running:<br />
-            <code className="bg-gray-100 px-2 py-1 rounded">cd backend && python main.py</code>
+            <code className="bg-gray-100 px-2 py-1 rounded">make backend</code>
           </p>
           <button
             onClick={() => window.location.reload()}

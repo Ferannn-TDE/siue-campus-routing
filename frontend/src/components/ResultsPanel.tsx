@@ -191,6 +191,18 @@ function PreferencesNotice({ preferences }: { preferences?: RoutePreferences }) 
   );
 }
 
+// ── Route cost note ───────────────────────────────────────────────────────────
+
+function RouteCostNote({ result }: { result: PathResponse }) {
+  if (!result.preferencesApplied || Math.abs(result.routeCost - result.totalDistance) < 0.05) return null;
+  return (
+    <p className="text-xs text-gray-500">
+      Your preferences changed the route cost to {result.routeCost.toFixed(1)} (crowd and stair
+      penalties). The algorithm minimised that cost; the distance above is the real walking distance.
+    </p>
+  );
+}
+
 // ── Single result view ────────────────────────────────────────────────────────
 
 function SingleResultView({
@@ -217,13 +229,14 @@ function SingleResultView({
       {/* Key Metrics */}
       <div className="bg-white border border-gray-300 rounded-lg p-4 space-y-3">
         <h5 className="text-sm font-semibold text-gray-700 mb-3">Performance Metrics</h5>
-        <MetricRow label="Total Distance" value={`${result.totalDistance.toFixed(1)} m`} description="Length of the shortest path" />
+        <MetricRow label="Total Distance" value={`${result.totalDistance.toFixed(1)} m`} description="Real walking distance along the route" />
+        <RouteCostNote result={result} />
         <div className="border-t border-gray-200" />
         <MetricRow label="Execution Time" value={`${result.executionTimeMs.toFixed(3)} ms`} description="Algorithm processing time" />
         <div className="border-t border-gray-200" />
         <MetricRow label="Nodes Visited" value={result.nodesVisited.toString()} description="Buildings explored during search" />
         <div className="border-t border-gray-200" />
-        <MetricRow label="Edges Relaxed" value={result.edgesRelaxed.toString()} description="Path connections evaluated" />
+        <MetricRow label="Relaxation Checks" value={result.edgesRelaxed.toLocaleString()} description="Candidate distances compared (dist[u] + w < dist[v])" />
       </div>
 
       {/* Crowd info */}
@@ -276,6 +289,18 @@ function SingleResultView({
 function ComparisonView({
   comparison, accessibilityData, preferences,
 }: { comparison: ComparisonResponse; accessibilityData: Record<string, AccessibilityInfo>; preferences?: RoutePreferences }) {
+  if (!comparison.dijkstra.success && !comparison.floydWarshall.success) {
+    return (
+      <div className="space-y-4">
+        <div className="bg-gray-100 border border-gray-300 rounded-lg p-4">
+          <div className="text-gray-900 font-semibold">No Path Found</div>
+          <div className="text-gray-600 text-sm mt-1">{comparison.dijkstra.errorMessage}</div>
+        </div>
+        <PreferencesNotice preferences={preferences} />
+      </div>
+    );
+  }
+
   const algorithms = [
     { key: 'dijkstra', data: comparison.dijkstra, name: "Dijkstra's Algorithm" },
     { key: 'floydWarshall', data: comparison.floydWarshall, name: 'Floyd-Warshall' },
@@ -316,8 +341,9 @@ function ComparisonView({
           {comparison.dijkstra.totalDistance.toFixed(1)} m
         </div>
         {comparison.summary.allPathsEqual && (
-          <p className="text-xs text-gray-600">Both algorithms found the same optimal path</p>
+          <p className="text-xs text-gray-600">Both algorithms found an optimal path of the same cost</p>
         )}
+        <RouteCostNote result={comparison.dijkstra} />
       </div>
 
       {/* Execution Time */}
@@ -393,8 +419,8 @@ function ComparisonView({
                     <div className="font-mono text-gray-900">{data.steps.length}</div>
                   </div>
                   <div>
-                    <div className="text-gray-500 text-xs mb-1">Edges Evaluated</div>
-                    <div className="font-mono text-gray-900">{data.edgesRelaxed}</div>
+                    <div className="text-gray-500 text-xs mb-1">Relaxation Checks</div>
+                    <div className="font-mono text-gray-900">{data.edgesRelaxed.toLocaleString()}</div>
                   </div>
                   {accInfo.rating > 0 && (
                     <>

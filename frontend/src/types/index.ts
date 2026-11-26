@@ -19,7 +19,7 @@ export interface Node {
   x: number;          // Normalized 0-100 for SVG map (west=0, east=100)
   y: number;          // Normalized 0-100 for SVG map (north=0, south=100)
   type: NodeType;
-  // Real GPS data (available when loaded from real buildings.json)
+  // Real GPS data from data/buildings.json
   latitude?: number;
   longitude?: number;
   elevation?: number; // metres above sea level
@@ -29,7 +29,7 @@ export interface Edge {
   source: string;
   target: string;
   weight: number;     // Distance in metres
-  pathType: 'walkway' | 'road' | 'covered';
+  pathType: 'walkway' | 'road';
 }
 
 export interface GraphData {
@@ -43,8 +43,6 @@ export interface AlgorithmStep {
   current: string;
   updated?: string;
   newDistance?: number;
-  fScore?: number;
-  heuristic?: number;
   iteration?: number;
   relaxed?: string[];
   distances: Record<string, number>;
@@ -57,7 +55,8 @@ export interface PathResponse {
   algorithm: string;
   path: string[];
   pathNames: string[];
-  totalDistance: number;
+  totalDistance: number;  // real walking distance in metres
+  routeCost: number;      // weighted cost minimised; differs from totalDistance when preferences apply
   executionTimeMs: number;
   nodesVisited: number;
   edgesRelaxed: number;
@@ -103,7 +102,7 @@ export interface RoutePreferences {
   departure_time: string; // "HH:MM" 24-hour format, empty = no time preference
 }
 
-// ── Accessibility data (from accessibility.json) ─────────────────────────────
+// ── Accessibility data (from data/accessibility.json) ─────────────────────────────
 
 export interface BuildingEntrance {
   name: string;
@@ -130,7 +129,7 @@ export interface AccessibilityInfo {
   notes: string;
 }
 
-// ── Schedule data (from schedules.json) ──────────────────────────────────────
+// ── Schedule data (from data/schedules.json) ──────────────────────────────────────
 
 export interface DayHours {
   open: string | null;  // "HH:MM" or null (closed)
