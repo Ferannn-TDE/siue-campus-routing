@@ -11,6 +11,7 @@ import PlayerDock from '@/components/PlayerDock';
 import StatePanel from '@/components/StatePanel';
 import RaceView from '@/components/RaceView';
 import BottomSheet from '@/components/BottomSheet';
+import IntroCard from '@/components/IntroCard';
 import PreferencesPanel from '@/components/PreferencesPanel';
 import { api } from '@/lib/api';
 import { stepState } from '@/lib/steps';
@@ -20,6 +21,7 @@ import { useTheme } from '@/lib/useTheme';
 import { DEFAULT_ALGORITHM, DEFAULT_PREFERENCES, parseUrlState, serializeUrlState } from '@/lib/urlState';
 import { Check, Link2 } from 'lucide-react';
 import { retryUntil } from '@/lib/retry';
+import { DEMO_FROM, DEMO_TO, markIntroSeen, readIntroSeen, shouldShowIntro } from '@/lib/intro';
 import { ControlsSkeleton, MapStatus, ResultsEmpty, ResultsSkeleton } from '@/components/LoadStates';
 import type {
   AccessibilityInfo,
@@ -51,6 +53,7 @@ export default function Home() {
   const [autoRun, setAutoRun] = useState(false);
   const [copied, setCopied] = useState(false);
   const [preferences, setPreferences] = useState<RoutePreferences>(DEFAULT_PREFERENCES);
+  const [introOpen, setIntroOpen] = useState(false);
 
   const [result, setResult] = useState<PathResponse | null>(null);
   const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
@@ -84,12 +87,24 @@ export default function Home() {
       setNodes(graph.nodes);
       setEdges(graph.edges);
       const ids = new Set(graph.nodes.map((n) => n.id));
-      const fromUrl = parseUrlState(window.location.search, (id) => ids.has(id));
-      setSelectedStart(fromUrl.from);
-      setSelectedEnd(fromUrl.to);
-      setSelectedAlgorithm(fromUrl.algorithm);
-      setPreferences(fromUrl.preferences);
-      setAutoRun(Boolean(fromUrl.from && fromUrl.to));
+      const isBuilding = (id: string) => ids.has(id);
+      const fromUrl = parseUrlState(window.location.search, isBuilding);
+      if (shouldShowIntro(fromUrl, readIntroSeen(), isBuilding)) {
+        // First visit: race a fixed route so there is something to watch at once.
+        markIntroSeen();
+        setIntroOpen(true);
+        setSelectedStart(DEMO_FROM);
+        setSelectedEnd(DEMO_TO);
+        setSelectedAlgorithm('race');
+        setPreferences(fromUrl.preferences);
+        setAutoRun(true);
+      } else {
+        setSelectedStart(fromUrl.from);
+        setSelectedEnd(fromUrl.to);
+        setSelectedAlgorithm(fromUrl.algorithm);
+        setPreferences(fromUrl.preferences);
+        setAutoRun(Boolean(fromUrl.from && fromUrl.to));
+      }
       setUrlReady(true);
       setAccessibilityData(Object.fromEntries(access.buildings.map((b) => [b.building_id, b])));
       setLoadState('ready');
@@ -182,6 +197,21 @@ export default function Home() {
     clearResults();
   }, [clearResults]);
 
+  // The intro describes the demo route; once either end changes it no longer applies.
+  useEffect(() => {
+    if (introOpen && (selectedStart !== DEMO_FROM || selectedEnd !== DEMO_TO)) setIntroOpen(false);
+  }, [introOpen, selectedStart, selectedEnd]);
+
+  const pickOwnRoute = useCallback(() => {
+    setIntroOpen(false);
+    handleReset();
+    setSelectedAlgorithm(DEFAULT_ALGORITHM);
+    setResultMode(DEFAULT_ALGORITHM);
+    // On phones, focusing would open the keyboard over the map; leave it to a tap.
+    if (isDesktop) document.querySelector<HTMLInputElement>('input[role="combobox"]')?.focus();
+    else setSheetSnap(0);
+  }, [handleReset, isDesktop]);
+
   const racing = resultMode === 'race' && comparison !== null && comparison.dijkstra.success;
   const shown = comparison ? comparison[traceId] : result;
   const steps = useMemo(() => (shown?.success ? shown.steps : []), [shown]);
@@ -206,6 +236,7 @@ export default function Home() {
     <ControlsSkeleton />
   ) : (
     <div className="p-4 space-y-5">
+      {introOpen && <IntroCard onPickOwn={pickOwnRoute} onClose={() => setIntroOpen(false)} />}
       <BuildingSelector
         nodes={nodes}
         selectedStart={selectedStart}
