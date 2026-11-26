@@ -366,8 +366,8 @@ def _analysis(d: PathResponse, fw: PathResponse) -> str:
     else:
         parts.append("Dijkstra and Floyd-Warshall returned different route costs, which indicates a bug.")
     parts.append(
-        f"Dijkstra settled {d.nodesVisited} nodes and made {d.edgesRelaxed} relaxation checks; "
-        f"Floyd-Warshall used all {fw.nodesVisited} nodes and made {fw.edgesRelaxed}."
+        f"Dijkstra settled {d.nodesVisited} nodes and made {d.edgesRelaxed:,} relaxation checks; "
+        f"Floyd-Warshall used all {fw.nodesVisited} nodes and made {fw.edgesRelaxed:,}."
     )
     faster = (
         ("Dijkstra", d.executionTimeMs)
