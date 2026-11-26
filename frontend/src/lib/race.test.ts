@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { rateFromSlider, secondsToFinish, sliderFromRate, stepAtOps, totalOps } from './race';
+import {
+  RATE_MAX,
+  RATE_MIN,
+  checksRatio,
+  rateFromSlider,
+  rateToFinishIn,
+  secondsToFinish,
+  sliderFromRate,
+  stepAtOps,
+  totalOps,
+} from './race';
 import type { AlgorithmStep } from '@/types';
 
 const step = (edgesRelaxed: number): AlgorithmStep => ({
@@ -39,5 +49,33 @@ describe('race timing', () => {
     expect(rateFromSlider(0)).toBe(10);
     expect(rateFromSlider(1)).toBe(50_000);
     expect(rateFromSlider(sliderFromRate(1000))).toBe(1000);
+  });
+});
+
+describe('rateToFinishIn', () => {
+  it('derives the rate from the real check count', () => {
+    expect(rateToFinishIn(98_494, 10)).toBe(9_850);
+    expect(98_494 / rateToFinishIn(98_494, 10)).toBeLessThanOrEqual(10);
+  });
+
+  it('stays within the slider range', () => {
+    expect(rateToFinishIn(5, 10)).toBe(RATE_MIN);
+    expect(rateToFinishIn(10_000_000, 10)).toBe(RATE_MAX);
+    expect(rateToFinishIn(0, 10)).toBe(RATE_MIN);
+  });
+});
+
+describe('checksRatio', () => {
+  it('rounds large ratios to whole numbers with separators', () => {
+    expect(checksRatio(98_494, 49)).toBe('2,010');
+  });
+
+  it('keeps one decimal for small ratios', () => {
+    expect(checksRatio(170, 50)).toBe('3.4');
+  });
+
+  it('returns null when a count is zero', () => {
+    expect(checksRatio(100, 0)).toBeNull();
+    expect(checksRatio(0, 10)).toBeNull();
   });
 });

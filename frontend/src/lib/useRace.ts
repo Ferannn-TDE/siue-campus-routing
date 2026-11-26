@@ -20,15 +20,20 @@ const prefersReducedMotion = () =>
  * Shared clock for race mode. Both algorithms advance at the same number of
  * relaxation checks per second, so the one doing more work takes longer.
  */
-export function useRace(maxOps: number, raceKey: string): Race {
+export function useRace(maxOps: number, raceKey: string, startRate?: number): Race {
   const [ops, setOps] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(500);
   const rateRef = useRef(rate);
   rateRef.current = rate;
+  // A race can ask for its own starting speed (the intro does); otherwise the
+  // visitor's last choice carries over to the next race.
+  const startRateRef = useRef(startRate);
+  startRateRef.current = startRate;
 
   useEffect(() => {
+    if (startRateRef.current) setRate(startRateRef.current);
     if (prefersReducedMotion()) {
       setOps(maxOps);
       setSeconds(0);

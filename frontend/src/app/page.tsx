@@ -315,6 +315,7 @@ export default function Home() {
       selectedEnd={selectedEnd}
       onNodeClick={handleNodeClick}
       theme={theme}
+      autoSpeed={introOpen}
     />
   ) : (
     <CampusMap

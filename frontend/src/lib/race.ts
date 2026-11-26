@@ -43,3 +43,20 @@ export function rateFromSlider(t: number): number {
 export function sliderFromRate(rate: number): number {
   return Math.log(rate / RATE_MIN) / Math.log(RATE_MAX / RATE_MIN);
 }
+
+/** Checks per second at which `ops` checks take about `seconds` of playback. */
+export function rateToFinishIn(ops: number, seconds: number): number {
+  if (ops <= 0 || seconds <= 0) return RATE_MIN;
+  return Math.min(RATE_MAX, Math.max(RATE_MIN, Math.ceil(ops / seconds)));
+}
+
+/**
+ * How many times as many checks `more` did as `fewer`, formatted for display:
+ * one decimal below 10 (e.g. "3.4"), whole numbers with separators above.
+ * Null when there is nothing to compare against.
+ */
+export function checksRatio(more: number, fewer: number): string | null {
+  if (fewer <= 0 || more <= 0) return null;
+  const r = more / fewer;
+  return r < 10 ? r.toFixed(1) : Math.round(r).toLocaleString('en-US');
+}

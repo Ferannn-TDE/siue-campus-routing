@@ -5,7 +5,7 @@ import { Check, Pause, Play, RotateCcw } from 'lucide-react';
 import CampusMap from '@/components/map/CampusMap';
 import type { ComparisonResponse, Edge, Node, PathResponse } from '@/types';
 import { stepState } from '@/lib/steps';
-import { rateFromSlider, sliderFromRate, stepAtOps, totalOps } from '@/lib/race';
+import { checksRatio, rateFromSlider, rateToFinishIn, sliderFromRate, stepAtOps, totalOps } from '@/lib/race';
 import { useRace } from '@/lib/useRace';
 import { createMapSync } from '@/lib/mapSync';
 import { isTypingTarget } from '@/lib/playback';
@@ -20,7 +20,17 @@ interface RaceViewProps {
   selectedEnd: string | null;
   onNodeClick: (id: string) => void;
   theme?: MapTheme;
+  /** Start at the rate that finishes the race in about TARGET_SECONDS (used by the intro). */
+  autoSpeed?: boolean;
 }
+
+/** Playback length the "~10 s" preset and the intro aim for. */
+const TARGET_SECONDS = 10;
+const PRESETS = [
+  { rate: 500, label: '500' },
+  { rate: 2_000, label: '2k' },
+  { rate: 10_000, label: '10k' },
+];
 
 const fmtSeconds = (s: number) => (s < 10 ? s.toFixed(2) : s < 100 ? s.toFixed(1) : Math.round(s).toString());
 
@@ -33,6 +43,7 @@ export default function RaceView({
   selectedEnd,
   onNodeClick,
   theme,
+  autoSpeed = false,
 }: RaceViewProps) {
   const sides = [
     { id: 'dijkstra', label: 'Dijkstra', data: comparison.dijkstra },
@@ -40,7 +51,12 @@ export default function RaceView({
   ] as const;
 
   const maxOps = Math.max(...sides.map((s) => totalOps(s.data.steps)));
-  const race = useRace(maxOps, raceKey);
+  const autoRate = rateToFinishIn(maxOps, TARGET_SECONDS);
+  const race = useRace(maxOps, raceKey, autoSpeed ? autoRate : undefined);
+  const dTotal = totalOps(comparison.dijkstra.steps);
+  const fwTotal = totalOps(comparison.floydWarshall.steps);
+  const ratio = fwTotal >= dTotal ? checksRatio(fwTotal, dTotal) : checksRatio(dTotal, fwTotal);
+  const [moreName, fewerName] = fwTotal >= dTotal ? ['Floyd-Warshall', 'Dijkstra'] : ['Dijkstra', 'Floyd-Warshall'];
   const sync = useMemo(() => createMapSync(), []);
 
   const { toggle } = race;
@@ -103,6 +119,21 @@ export default function RaceView({
           aria-label="Race controls"
           className="pointer-events-auto w-full max-w-2xl rounded-xl border border-line bg-surface shadow-lg px-3 py-2.5"
         >
+          <p aria-live="polite" className="empty:hidden mb-2 text-sm">
+            {race.finished && ratio && (
+              <>
+                <span className="font-medium">
+                  {moreName} did <span className="tabular">{ratio}×</span> as many checks as {fewerName} for this
+                  route.
+                </span>{' '}
+                <span className="text-muted">
+                  Measured run time: Dijkstra{' '}
+                  <span className="tabular">{comparison.dijkstra.executionTimeMs.toFixed(3)} ms</span>, Floyd-Warshall{' '}
+                  <span className="tabular">{comparison.floydWarshall.executionTimeMs.toFixed(3)} ms</span>.
+                </span>
+              </>
+            )}
+          </p>
           <div className="flex items-center gap-3 flex-wrap">
             <button
               type="button"
@@ -121,7 +152,8 @@ export default function RaceView({
             >
               <RotateCcw size={16} />
             </button>
-            <label className="flex items-center gap-2 order-last basis-full md:order-none md:basis-auto md:flex-1 text-sm">
+            {/* Phones get the presets only; the slider would add a row over the maps. */}
+            <label className="hidden md:flex items-center gap-2 md:flex-1 text-sm">
               <span className="text-muted whitespace-nowrap">Speed</span>
               <input
                 type="range"
@@ -139,6 +171,27 @@ export default function RaceView({
             </label>
             <span className="ml-auto md:ml-0 text-sm text-muted tabular whitespace-nowrap">Playback {fmtSeconds(race.seconds)} s</span>
           </div>
+          <div role="group" aria-label="Speed presets" className="mt-2 flex flex-wrap items-center gap-1 text-xs">
+            <span className="md:hidden mr-1 text-muted">Speed</span>
+            {PRESETS.map((p) => (
+              <PresetButton
+                key={p.label}
+                active={race.rate === p.rate}
+                onClick={() => race.setRate(p.rate)}
+                label={`${p.rate.toLocaleString()} checks per second`}
+              >
+                {p.label}
+              </PresetButton>
+            ))}
+            <span className="hidden md:inline mx-1 text-muted">checks/s</span>
+            <PresetButton
+              active={race.rate === autoRate}
+              onClick={() => race.setRate(autoRate)}
+              label={`Finish in about ${TARGET_SECONDS} seconds (${autoRate.toLocaleString()} checks per second)`}
+            >
+              Finish in ~{TARGET_SECONDS} s
+            </PresetButton>
+          </div>
           <p className="hidden md:block mt-1.5 text-xs text-muted">
             Both algorithms advance at the same number of relaxation checks per second, so the one that does
             more work takes longer. Counters are the real values from each run.
@@ -146,6 +199,31 @@ export default function RaceView({
         </section>
       </div>
     </div>
+  );
+}
+
+function PresetButton({
+  active,
+  onClick,
+  label,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      className={`h-7 px-2.5 rounded-md border tabular ${active ? 'border-ink bg-ink text-surface' : 'border-line text-ink hover:bg-paper'}`}
+    >
+      {children}
+    </button>
   );
 }
 
