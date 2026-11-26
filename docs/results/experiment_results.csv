@@ -1,0 +1,11 @@
+route,distance_m,hops,dijkstra_ms,floyd_warshall_ms,dijkstra_nodes,floyd_warshall_nodes,dijkstra_relaxations,floyd_warshall_relaxations
+MUC → Library,205.8,2,0.0268,8.7342,8,57,29,98494
+Peck → Dunham,235.3,2,0.0322,8.5932,10,57,37,98494
+Rendleman → Engineering,491.4,3,0.0575,8.596,20,57,73,98494
+MUC → Pharmacy Lab,683.1,4,0.0901,8.6176,37,57,122,98494
+Library → Birger Hall,529.0,3,0.062,8.6368,23,57,78,98494
+Rec Plex → TMC,1871.3,12,0.1194,8.6213,56,57,158,98494
+Evergreen → Science West,657.1,4,0.0362,8.612,12,57,37,98494
+Fitness Center → Research Dr,1263.1,9,0.1107,8.5885,50,57,147,98494
+Lot P11 → Lot P9,1143.9,5,0.0854,8.6065,38,57,111,98494
+Woodland → Observatory,3287.2,8,0.1218,8.5786,57,57,158,98494

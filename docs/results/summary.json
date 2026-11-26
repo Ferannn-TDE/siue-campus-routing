@@ -1,0 +1,126 @@
+{
+  "meta": {
+    "nodes": 57,
+    "edges": 158,
+    "runs": 100,
+    "python": "3.11.14",
+    "machine": "Darwin arm64"
+  },
+  "all_pairs": {
+    "queries": 3192,
+    "dijkstra_all_pairs_ms": 237.62,
+    "floyd_warshall_once_ms": 8.64
+  },
+  "routes": [
+    {
+      "route": "MUC → Library",
+      "distance_m": 205.8,
+      "hops": 2,
+      "dijkstra_ms": 0.0268,
+      "floyd_warshall_ms": 8.7342,
+      "dijkstra_nodes": 8,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 29,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Peck → Dunham",
+      "distance_m": 235.3,
+      "hops": 2,
+      "dijkstra_ms": 0.0322,
+      "floyd_warshall_ms": 8.5932,
+      "dijkstra_nodes": 10,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 37,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Rendleman → Engineering",
+      "distance_m": 491.4,
+      "hops": 3,
+      "dijkstra_ms": 0.0575,
+      "floyd_warshall_ms": 8.596,
+      "dijkstra_nodes": 20,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 73,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "MUC → Pharmacy Lab",
+      "distance_m": 683.1,
+      "hops": 4,
+      "dijkstra_ms": 0.0901,
+      "floyd_warshall_ms": 8.6176,
+      "dijkstra_nodes": 37,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 122,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Library → Birger Hall",
+      "distance_m": 529.0,
+      "hops": 3,
+      "dijkstra_ms": 0.062,
+      "floyd_warshall_ms": 8.6368,
+      "dijkstra_nodes": 23,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 78,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Rec Plex → TMC",
+      "distance_m": 1871.3,
+      "hops": 12,
+      "dijkstra_ms": 0.1194,
+      "floyd_warshall_ms": 8.6213,
+      "dijkstra_nodes": 56,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 158,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Evergreen → Science West",
+      "distance_m": 657.1,
+      "hops": 4,
+      "dijkstra_ms": 0.0362,
+      "floyd_warshall_ms": 8.612,
+      "dijkstra_nodes": 12,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 37,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Fitness Center → Research Dr",
+      "distance_m": 1263.1,
+      "hops": 9,
+      "dijkstra_ms": 0.1107,
+      "floyd_warshall_ms": 8.5885,
+      "dijkstra_nodes": 50,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 147,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Lot P11 → Lot P9",
+      "distance_m": 1143.9,
+      "hops": 5,
+      "dijkstra_ms": 0.0854,
+      "floyd_warshall_ms": 8.6065,
+      "dijkstra_nodes": 38,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 111,
+      "floyd_warshall_relaxations": 98494
+    },
+    {
+      "route": "Woodland → Observatory",
+      "distance_m": 3287.2,
+      "hops": 8,
+      "dijkstra_ms": 0.1218,
+      "floyd_warshall_ms": 8.5786,
+      "dijkstra_nodes": 57,
+      "floyd_warshall_nodes": 57,
+      "dijkstra_relaxations": 158,
+      "floyd_warshall_relaxations": 98494
+    }
+  ]
+}

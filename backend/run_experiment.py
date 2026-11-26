@@ -129,19 +129,24 @@ def markdown(rows: list[dict[str, Any]], totals: dict[str, float], meta: dict[st
     return "\n".join(lines) + "\n"
 
 
-def mermaid_chart(rows: list[dict[str, Any]]) -> str:
-    labels = ", ".join(f'"{i + 1}"' for i in range(len(rows)))
-    d = ", ".join(f"{r['dijkstra_ms']:.3f}" for r in rows)
-    fw = ", ".join(f"{r['floyd_warshall_ms']:.3f}" for r in rows)
-    top = max(r["floyd_warshall_ms"] for r in rows) * 1.1
+def mermaid_chart(totals: dict[str, float]) -> str:
+    """Total time to answer q queries: q x (mean Dijkstra query) vs one Floyd-Warshall run."""
+    per_query = totals["dijkstra_all_pairs_ms"] / totals["queries"]
+    fw = totals["floyd_warshall_once_ms"]
+    counts = [1, 25, 50, 100, 150, 200, 300, 400]
+    dijkstra_line = ", ".join(f"{q * per_query:.2f}" for q in counts)
+    fw_line = ", ".join(f"{fw:.2f}" for _ in counts)
+    crossover = fw / per_query
     return (
+        f"Mean Dijkstra query: {per_query:.3f} ms. Floyd-Warshall pays for itself after "
+        f"about {crossover:.0f} queries.\n\n"
         "```mermaid\n"
         "xychart-beta\n"
-        '    title "Median time per query (ms): bars = Floyd-Warshall, line = Dijkstra"\n'
-        f'    x-axis "Route #" [{labels}]\n'
-        f'    y-axis "ms" 0 --> {top:.2f}\n'
-        f"    bar [{fw}]\n"
-        f"    line [{d}]\n"
+        '    title "Total time to answer q queries (ms)"\n'
+        f'    x-axis "Queries (q)" [{", ".join(map(str, counts))}]\n'
+        f'    y-axis "ms" 0 --> {max(counts[-1] * per_query, fw) * 1.1:.0f}\n'
+        f"    line [{dijkstra_line}]\n"
+        f"    line [{fw_line}]\n"
         "```\n"
     )
 
@@ -173,7 +178,7 @@ def main() -> None:
     with open(args.out / "summary.json", "w") as fh:
         json.dump({"meta": meta, "all_pairs": totals, "routes": rows}, fh, indent=2, ensure_ascii=False)
     md = markdown(rows, totals, meta)
-    (args.out / "results.md").write_text(md + "\n" + mermaid_chart(rows), encoding="utf-8")
+    (args.out / "results.md").write_text(md + "\n" + mermaid_chart(totals), encoding="utf-8")
 
     print(md)
     for i, (start, end, _) in enumerate(ROUTES, 1):
