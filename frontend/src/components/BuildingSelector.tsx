@@ -1,192 +1,28 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { MapPin, Building2, Home, Car, Dumbbell, FlaskConical } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ArrowUpDown, X } from 'lucide-react';
 import type { Node } from '@/types';
+import { searchBuildings, splitMatch } from '@/lib/search';
 
 interface BuildingSelectorProps {
   nodes: Node[];
   selectedStart: string | null;
   selectedEnd: string | null;
-  onStartSelect: (id: string) => void;
-  onEndSelect: (id: string) => void;
+  onStartSelect: (id: string | null) => void;
+  onEndSelect: (id: string | null) => void;
   onSwap: () => void;
 }
 
-interface LocationInputProps {
-  label: string;
-  value: string;
-  selectedNode: Node | undefined;
-  colorClass: string;
-  isActive: boolean;
-  onFocus: () => void;
-  onBlur: () => void;
-  onChange: (value: string) => void;
-  onClear: () => void;
-  onSelect: (id: string) => void;
-  filteredNodes: Node[];
-  groupedNodes: Record<string, Node[]>;
-  searchQuery: string;
-}
-
-const TYPE_ICONS: Record<string, React.ReactNode> = {
-  academic: <Building2 size={14} />,
-  residential: <Home size={14} />,
-  recreation: <Dumbbell size={14} />,
-  parking: <Car size={14} />,
-  research: <FlaskConical size={14} />,
-  other: <MapPin size={14} />,
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  academic: 'Academic & Student Services',
-  residential: 'Residential',
-  recreation: 'Recreation & Athletics',
+const GROUP_LABELS: Record<string, string> = {
+  academic: 'Academic and student services',
+  residential: 'Residence halls',
+  recreation: 'Recreation',
+  research: 'Research park',
+  other: 'Landmarks and facilities',
   parking: 'Parking',
-  research: 'Research',
-  other: 'Other',
 };
-
-function NodeDropdown({
-  nodes,
-  searchQuery,
-  groupedNodes,
-  onSelect,
-}: {
-  nodes: Node[];
-  searchQuery: string;
-  groupedNodes: Record<string, Node[]>;
-  onSelect: (id: string) => void;
-}) {
-  if (searchQuery) {
-    return nodes.length > 0 ? (
-      <>
-        {nodes.map(node => (
-          <NodeItem key={node.id} node={node} onSelect={onSelect} />
-        ))}
-      </>
-    ) : (
-      <div className="px-3 py-2 text-muted text-sm">No results found</div>
-    );
-  }
-
-  return (
-    <>
-      {Object.entries(groupedNodes).map(([type, typeNodes]) => (
-        <NodeGroup
-          key={type}
-          type={type}
-          nodes={typeNodes}
-          onSelect={onSelect}
-        />
-      ))}
-    </>
-  );
-}
-
-function NodeGroup({
-  type,
-  nodes,
-  onSelect,
-}: {
-  type: string;
-  nodes: Node[];
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <div>
-      <div className="px-3 py-1 bg-paper text-xs font-medium text-muted sticky top-0">
-        {TYPE_LABELS[type]}
-      </div>
-      {nodes.map(node => (
-        <NodeItem key={node.id} node={node} onSelect={onSelect} />
-      ))}
-    </div>
-  );
-}
-
-function NodeItem({
-  node,
-  onSelect,
-  showShortName = false,
-}: {
-  node: Node;
-  onSelect: (id: string) => void;
-  showShortName?: boolean;
-}) {
-  return (
-    <button
-      onClick={() => onSelect(node.id)}
-      className="w-full px-3 py-2 text-left hover:bg-paper flex items-center gap-2 text-sm"
-    >
-      {TYPE_ICONS[node.type]}
-      <span>{node.name}</span>
-      {showShortName && (
-        <span className="text-muted text-xs">({node.shortName})</span>
-      )}
-    </button>
-  );
-}
-
-function LocationInput({
-  label,
-  value,
-  selectedNode,
-  colorClass,
-  isActive,
-  onFocus,
-  onBlur,
-  onChange,
-  onClear,
-  onSelect,
-  filteredNodes,
-  groupedNodes,
-  searchQuery,
-}: LocationInputProps) {
-  return (
-    <div className="relative">
-      <label className="block text-xs font-medium text-muted mb-1">
-        {label}
-      </label>
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <div className={`w-2.5 h-2.5 ${colorClass}`} />
-        </div>
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={onFocus}
-          onBlur={() => setTimeout(onBlur, 200)}
-          placeholder="Search buildings..."
-          className="w-full pl-9 pr-3 py-2 border border-line rounded-lg text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-[var(--focus)] focus:border-transparent"
-        />
-        {selectedNode && !searchQuery && (
-          <button
-            onClick={onClear}
-            className="absolute inset-y-0 right-0 pr-3 flex items-center text-muted hover:text-muted"
-          >
-            ×
-          </button>
-        )}
-      </div>
-
-      {isActive && (searchQuery || !selectedNode) && (
-        <div className="absolute z-20 w-full mt-1 bg-surface border border-line rounded-lg shadow-lg max-h-60 overflow-y-auto">
-          <NodeDropdown
-            nodes={filteredNodes}
-            searchQuery={searchQuery}
-            groupedNodes={groupedNodes}
-            onSelect={(id) => {
-              onSelect(id);
-              onChange('');
-            }}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
+const GROUP_ORDER = ['academic', 'residential', 'recreation', 'research', 'other', 'parking'];
 
 export default function BuildingSelector({
   nodes,
@@ -196,113 +32,229 @@ export default function BuildingSelector({
   onEndSelect,
   onSwap,
 }: BuildingSelectorProps) {
-  const [startSearch, setStartSearch] = useState('');
-  const [endSearch, setEndSearch] = useState('');
-  const [activeField, setActiveField] = useState<'start' | 'end' | null>(null);
-
-  const groupedNodes = useMemo(() => {
-    const groups: Record<string, Node[]> = {};
-    nodes.forEach(node => {
-      if (!groups[node.type]) {
-        groups[node.type] = [];
-      }
-      groups[node.type].push(node);
-    });
-    Object.values(groups).forEach(group => {
-      group.sort((a, b) => a.name.localeCompare(b.name));
-    });
-    return groups;
-  }, [nodes]);
-
-  const filterNodes = (search: string) => {
-    const searchLower = search.toLowerCase();
-    return nodes.filter(
-      node =>
-        node.name.toLowerCase().includes(searchLower) ||
-        node.shortName.toLowerCase().includes(searchLower) ||
-        node.id.toLowerCase().includes(searchLower)
-    );
-  };
-
-  const filteredStartNodes = startSearch ? filterNodes(startSearch) : [];
-  const filteredEndNodes = endSearch ? filterNodes(endSearch) : [];
-
-  const findNode = (id: string | null) => nodes.find(n => n.id === id);
-  const startNode = findNode(selectedStart);
-  const endNode = findNode(selectedEnd);
-
   return (
     <div className="space-y-2">
       <h3 className="font-medium text-sm">Route</h3>
-
-      <LocationInput
+      <BuildingCombobox
         label="From"
-        value={startSearch || (startNode ? startNode.name : '')}
-        selectedNode={startNode}
-        colorClass="rounded-full bg-ink"
-        isActive={activeField === 'start'}
-        onFocus={() => setActiveField('start')}
-        onBlur={() => setActiveField(null)}
-        onChange={(value) => {
-          setStartSearch(value);
-          setActiveField('start');
-        }}
-        onClear={() => {
-          onStartSelect('');
-          setStartSearch('');
-        }}
-        onSelect={onStartSelect}
-        filteredNodes={filteredStartNodes}
-        groupedNodes={groupedNodes}
-        searchQuery={startSearch}
+        marker="rounded-full bg-ink"
+        nodes={nodes}
+        value={selectedStart}
+        exclude={selectedEnd}
+        onChange={onStartSelect}
       />
-
       <div className="flex justify-end -my-2">
         <button
           type="button"
-          aria-label="Swap start and end"
           onClick={onSwap}
           disabled={!selectedStart && !selectedEnd}
-          className="p-1.5 rounded-full hover:bg-paper disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          aria-label="Swap start and end"
           title="Swap start and end"
+          className="p-1.5 rounded-full text-muted hover:text-ink hover:bg-paper disabled:opacity-40"
         >
-          <svg
-            className="w-4 h-4 text-muted"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"
-            />
-          </svg>
+          <ArrowUpDown size={16} />
         </button>
       </div>
-
-      <LocationInput
+      <BuildingCombobox
         label="To"
-        value={endSearch || (endNode ? endNode.name : '')}
-        selectedNode={endNode}
-        colorClass="rounded-sm bg-route"
-        isActive={activeField === 'end'}
-        onFocus={() => setActiveField('end')}
-        onBlur={() => setActiveField(null)}
-        onChange={(value) => {
-          setEndSearch(value);
-          setActiveField('end');
-        }}
-        onClear={() => {
-          onEndSelect('');
-          setEndSearch('');
-        }}
-        onSelect={onEndSelect}
-        filteredNodes={filteredEndNodes}
-        groupedNodes={groupedNodes}
-        searchQuery={endSearch}
+        marker="rounded-sm bg-route"
+        nodes={nodes}
+        value={selectedEnd}
+        exclude={selectedStart}
+        onChange={onEndSelect}
       />
+    </div>
+  );
+}
+
+interface Option {
+  node: Node;
+  group?: string;
+}
+
+/** Accessible combobox (ARIA 1.2 pattern) for picking one building. */
+function BuildingCombobox({
+  label,
+  marker,
+  nodes,
+  value,
+  exclude,
+  onChange,
+}: {
+  label: string;
+  marker: string;
+  nodes: Node[];
+  value: string | null;
+  exclude: string | null;
+  onChange: (id: string | null) => void;
+}) {
+  const id = useId();
+  const listId = `${id}-list`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState<string | null>(null); // null = not editing
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const selected = nodes.find((n) => n.id === value);
+
+  const options: Option[] = useMemo(() => {
+    const pool = nodes.filter((n) => n.id !== exclude);
+    if (query && query.trim()) return searchBuildings(pool, query).map((node) => ({ node }));
+    return GROUP_ORDER.flatMap((g) =>
+      pool
+        .filter((n) => n.type === g)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((node, i) => ({ node, group: i === 0 ? GROUP_LABELS[g] : undefined })),
+    );
+  }, [nodes, exclude, query]);
+
+  const choose = (node: Node) => {
+    onChange(node.id);
+    setQuery(null);
+    setOpen(false);
+  };
+
+  const startSearch = (text: string) => {
+    setQuery(text);
+    setOpen(true);
+    setActive(0);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Showing a chosen building: the first keystroke starts a new search
+    // instead of editing the building's name.
+    if (query === null && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key.length === 1) {
+        e.preventDefault();
+        startSearch(e.key);
+        return;
+      }
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        startSearch('');
+        return;
+      }
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setOpen(true);
+      setActive((a) => Math.min(options.length - 1, open ? a + 1 : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => Math.max(0, a - 1));
+    } else if (e.key === 'Enter' && open && options[active]) {
+      e.preventDefault();
+      choose(options[active].node);
+    } else if (e.key === 'Escape') {
+      if (open) {
+        e.preventDefault();
+        setOpen(false);
+      }
+      setQuery(null);
+    }
+  };
+
+  const activeId = open && options[active] ? `${id}-opt-${options[active].node.id}` : undefined;
+
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
+
+  return (
+    <div className="relative">
+      <label htmlFor={`${id}-input`} className="block text-xs text-muted mb-1">
+        {label}
+      </label>
+      <div className="relative">
+        <span aria-hidden className={`absolute left-3 top-1/2 -translate-y-1/2 w-2.5 h-2.5 ${marker}`} />
+        <input
+          ref={inputRef}
+          id={`${id}-input`}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeId}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={selected?.name ?? 'Search buildings...'}
+          value={query ?? selected?.name ?? ''}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+            setActive(0);
+          }}
+          onFocus={() => startSearch('')}
+          onMouseDown={() => {
+            if (query === null && document.activeElement === inputRef.current) startSearch('');
+          }}
+          onBlur={() => {
+            setOpen(false);
+            setQuery(null);
+          }}
+          onKeyDown={onKeyDown}
+          className="w-full h-10 pl-8 pr-8 rounded-lg border border-line bg-surface text-sm placeholder:text-muted focus:placeholder:text-ink focus:outline-none focus:ring-2 focus:ring-[var(--focus)] focus:border-transparent"
+        />
+        {selected && query === null && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange(null);
+              inputRef.current?.focus();
+            }}
+            aria-label={`Clear ${label.toLowerCase()}`}
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink"
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={`${label} building`}
+          className="absolute z-30 mt-1 w-full max-h-64 overflow-y-auto scrollbar-thin rounded-lg border border-line bg-surface shadow-lg py-1"
+        >
+          {options.length === 0 && (
+            <li className="px-3 py-2 text-sm text-muted" role="presentation">
+              No building matches “{query}”. Try a building code such as MUC or EB.
+            </li>
+          )}
+          {options.map((o, i) => {
+            const [before, match, after] = splitMatch(o.node.name, query ?? '');
+            return (
+              <React.Fragment key={o.node.id}>
+                {o.group && (
+                  <li role="presentation" className="px-3 pt-2 pb-1 text-xs text-muted">
+                    {o.group}
+                  </li>
+                )}
+                <li
+                  id={`${id}-opt-${o.node.id}`}
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => choose(o.node)}
+                  onMouseEnter={() => setActive(i)}
+                  className={`px-3 py-1.5 text-sm flex justify-between gap-2 cursor-pointer ${
+                    i === active ? 'bg-paper' : ''
+                  }`}
+                >
+                  <span className="truncate">
+                    {before}
+                    {match && <mark className="bg-transparent text-ink font-semibold">{match}</mark>}
+                    {after}
+                  </span>
+                  <span className="text-xs text-muted shrink-0">{o.node.shortName}</span>
+                </li>
+              </React.Fragment>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
