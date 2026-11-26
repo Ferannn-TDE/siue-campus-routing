@@ -9,6 +9,7 @@ import BuildingSelector from '@/components/BuildingSelector';
 import ResultsPanel from '@/components/ResultsPanel';
 import PlayerDock from '@/components/PlayerDock';
 import StatePanel from '@/components/StatePanel';
+import RaceView from '@/components/RaceView';
 import PreferencesPanel from '@/components/PreferencesPanel';
 import { api } from '@/lib/api';
 import { stepState } from '@/lib/steps';
@@ -53,6 +54,7 @@ export default function Home() {
   const [isCalculating, setIsCalculating] = useState(false);
 
   const [requestId, setRequestId] = useState(0);
+  const [resultMode, setResultMode] = useState<AlgorithmChoice>('compare');
   const [traceId, setTraceId] = useState<AlgorithmType>('dijkstra');
   const [statePanelOpen, setStatePanelOpen] = useState(false);
   const [fwTraces, setFwTraces] = useState<Record<string, FloydWarshallTrace>>({});
@@ -101,13 +103,14 @@ export default function Home() {
     const prefs = preferencesActive(preferences) ? preferences : undefined;
 
     try {
-      if (selectedAlgorithm === 'compare') {
+      if (selectedAlgorithm === 'compare' || selectedAlgorithm === 'race') {
         setComparison(await api.compareAlgorithms(selectedStart, selectedEnd, prefs));
         setTraceId('dijkstra');
       } else {
         setResult(await api.findPath(selectedStart, selectedEnd, selectedAlgorithm, prefs));
         setTraceId(selectedAlgorithm);
       }
+      setResultMode(selectedAlgorithm);
       setRequestId((r) => r + 1);
     } catch (err) {
       console.error('Failed to find path:', err);
@@ -123,9 +126,10 @@ export default function Home() {
     clearResults();
   }, [clearResults]);
 
+  const racing = resultMode === 'race' && comparison !== null && comparison.dijkstra.success;
   const shown = comparison ? comparison[traceId] : result;
   const steps = useMemo(() => (shown?.success ? shown.steps : []), [shown]);
-  const playback = usePlayback(steps.length, `${requestId}:${traceId}`);
+  const playback = usePlayback(racing ? 0 : steps.length, `${requestId}:${traceId}`);
   const currentStep = steps[playback.index] ?? null;
   const atEnd = steps.length > 0 && playback.index === steps.length - 1;
   const path = shown?.success && atEnd ? shown.path : [];
@@ -221,6 +225,16 @@ export default function Home() {
                 </button>
               </div>
             </div>
+          ) : racing && comparison ? (
+            <RaceView
+              comparison={comparison}
+              raceKey={String(requestId)}
+              nodes={nodes}
+              edges={edges}
+              selectedStart={selectedStart}
+              selectedEnd={selectedEnd}
+              onNodeClick={handleNodeClick}
+            />
           ) : (
             <CampusMap
               nodes={nodes}
@@ -232,7 +246,7 @@ export default function Home() {
               onNodeClick={handleNodeClick}
             />
           )}
-          {steps.length > 0 && (
+          {!racing && steps.length > 0 && (
             <div className="absolute inset-x-3 bottom-6 z-[500] flex justify-center pointer-events-none">
               <div className="pointer-events-auto w-full max-w-3xl">
                 <PlayerDock
@@ -256,7 +270,7 @@ export default function Home() {
             </div>
           )}
           </div>
-          {statePanelOpen && steps.length > 0 && (
+          {!racing && statePanelOpen && steps.length > 0 && (
             <StatePanel
               algorithm={traceId}
               step={currentStep}

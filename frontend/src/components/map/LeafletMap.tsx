@@ -5,6 +5,7 @@ import L, { type LatLngExpression } from 'leaflet';
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, ZoomControl, useMap } from 'react-leaflet';
 import type { Edge, Node } from '@/types';
 import type { StepState } from '@/lib/steps';
+import type { MapSync } from '@/lib/mapSync';
 
 export type MapTheme = 'light' | 'dark';
 
@@ -36,6 +37,8 @@ export interface LeafletMapProps {
   theme?: MapTheme;
   /** Draw the route progressively when it changes. */
   animateRoute?: boolean;
+  /** Mirror pan/zoom with other maps sharing this sync bus. */
+  sync?: MapSync;
 }
 
 type NodeState = 'route' | 'current' | 'frontier' | 'settled' | 'unvisited';
@@ -61,6 +64,7 @@ export default function LeafletMap({
   onNodeClick,
   theme = 'light',
   animateRoute = true,
+  sync,
 }: LeafletMapProps) {
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const pos = (n: Node): LatLngExpression => [n.latitude, n.longitude];
@@ -99,6 +103,7 @@ export default function LeafletMap({
       <TileLayer key={theme} url={TILE_URLS[theme]} attribution={ATTRIBUTION} maxZoom={20} />
       <ZoomControl position="topright" />
       <Viewport bounds={bounds} route={routeLatLngs} />
+      {sync && <SyncView sync={sync} />}
 
       {edges.map((e) => {
         const a = byId.get(e.source);
@@ -215,5 +220,29 @@ function Viewport({ bounds, route }: { bounds: L.LatLngBounds; route: LatLngExpr
     }
   }, [map, route]);
 
+  return null;
+}
+
+/** Publishes this map's view and follows views published by the others. */
+function SyncView({ sync }: { sync: MapSync }) {
+  const map = useMap();
+  useEffect(() => {
+    const me = Symbol('map');
+    let applying = false;
+    const onMove = () => {
+      if (!applying) sync.publish({ center: map.getCenter(), zoom: map.getZoom() }, me);
+    };
+    map.on('move', onMove);
+    const unsubscribe = sync.subscribe((view, source) => {
+      if (source === me) return;
+      applying = true;
+      map.setView(view.center, view.zoom, { animate: false });
+      applying = false;
+    });
+    return () => {
+      map.off('move', onMove);
+      unsubscribe();
+    };
+  }, [map, sync]);
   return null;
 }

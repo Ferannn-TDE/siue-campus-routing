@@ -11,11 +11,11 @@ const LeafletMap = dynamic(() => import('./LeafletMap'), {
   loading: () => <div className="h-full w-full bg-paper animate-pulse" aria-label="Loading map" />,
 });
 
-export default function CampusMap(props: LeafletMapProps) {
+export default function CampusMap({ showLegend = true, ...props }: LeafletMapProps & { showLegend?: boolean }) {
   return (
     <div className="relative h-full w-full">
       <LeafletMap {...props} />
-      <MapLegend />
+      {showLegend && <MapLegend />}
     </div>
   );
 }
