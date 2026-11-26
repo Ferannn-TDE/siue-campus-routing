@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import TopBar from '@/components/TopBar';
 import CampusMap from '@/components/map/CampusMap';
@@ -21,6 +21,7 @@ import { useTheme } from '@/lib/useTheme';
 import { DEFAULT_ALGORITHM, DEFAULT_PREFERENCES, parseUrlState, serializeUrlState } from '@/lib/urlState';
 import { Check, Link2 } from 'lucide-react';
 import { retryUntil } from '@/lib/retry';
+import { routeAnnouncement } from '@/lib/announce';
 import { DEMO_FROM, DEMO_TO, markIntroSeen, readIntroSeen, shouldShowIntro } from '@/lib/intro';
 import { ControlsSkeleton, MapStatus, ResultsEmpty, ResultsSkeleton } from '@/components/LoadStates';
 import type {
@@ -58,6 +59,15 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [preferences, setPreferences] = useState<RoutePreferences>(DEFAULT_PREFERENCES);
   const [introOpen, setIntroOpen] = useState(false);
+  // One polite live region for the whole page. Cleared first so the same text
+  // (the same route found twice) is still read out.
+  const [announcement, setAnnouncement] = useState('');
+  const announceTimer = useRef<number>();
+  const announce = useCallback((text: string) => {
+    window.clearTimeout(announceTimer.current); // the newest message wins
+    setAnnouncement('');
+    announceTimer.current = window.setTimeout(() => setAnnouncement(text), 50);
+  }, []);
 
   const [result, setResult] = useState<PathResponse | null>(null);
   const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
@@ -148,14 +158,19 @@ export default function Home() {
     const prefs = preferencesActive(preferences) ? preferences : undefined;
 
     try {
+      let single: PathResponse | null = null;
+      let compared: ComparisonResponse | null = null;
       if (selectedAlgorithm === 'compare' || selectedAlgorithm === 'race') {
-        setComparison(await api.compareAlgorithms(selectedStart, selectedEnd, prefs));
+        compared = await api.compareAlgorithms(selectedStart, selectedEnd, prefs);
+        setComparison(compared);
         setTraceId('dijkstra');
       } else {
-        setResult(await api.findPath(selectedStart, selectedEnd, selectedAlgorithm, prefs));
+        single = await api.findPath(selectedStart, selectedEnd, selectedAlgorithm, prefs);
+        setResult(single);
         setTraceId(selectedAlgorithm);
       }
       setResultMode(selectedAlgorithm);
+      announce(routeAnnouncement(single, compared));
       setSheetSnap(0); // on mobile, collapse the sheet so the route is visible
       setRequestId((r) => r + 1);
     } catch (err) {
@@ -164,7 +179,7 @@ export default function Home() {
     } finally {
       setIsCalculating(false);
     }
-  }, [selectedStart, selectedEnd, selectedAlgorithm, preferences, clearResults]);
+  }, [selectedStart, selectedEnd, selectedAlgorithm, preferences, clearResults, announce]);
 
   // A shared link with both ends runs the route once the state is applied.
   useEffect(() => {
@@ -189,11 +204,12 @@ export default function Home() {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
+      announce('Link copied to clipboard.');
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
-  }, []);
+  }, [announce]);
 
   const handleReset = useCallback(() => {
     setSelectedStart(null);
@@ -279,9 +295,6 @@ export default function Home() {
           {copied ? <Check size={16} className="text-settled" /> : <Link2 size={16} />}
         </button>
       </div>
-      <p className="sr-only" aria-live="polite">
-        {copied ? 'Link copied to clipboard' : ''}
-      </p>
       {routeError && (
         <div role="alert" className="rounded-lg border border-line bg-paper p-3 text-sm">
           <p>{routeError}</p>
@@ -320,6 +333,9 @@ export default function Home() {
       onNodeClick={handleNodeClick}
       theme={theme}
       autoSpeed={introOpen}
+      // With reduced motion the race ends at once, so the finish message
+      // repeats the route rather than relying on the earlier one being read.
+      onFinish={(summary) => announce(`${routeAnnouncement(null, comparison)} ${summary}`)}
     />
   ) : (
     <CampusMap
@@ -373,6 +389,9 @@ export default function Home() {
   return (
     <div className="h-dvh flex flex-col">
       <TopBar />
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </p>
 
       {isDesktop === false ? (
         <main

@@ -70,7 +70,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function NoPath({ message, preferences }: { message: string; preferences: RoutePreferences }) {
   const prefs = activePreferences(preferences);
   return (
-    <div role="status" className="rounded-lg border border-line bg-paper p-4">
+    <div className="rounded-lg border border-line bg-paper p-4">
       <p className="font-medium">No route found</p>
       <p className="text-sm text-muted mt-1">{message}</p>
       {prefs.length > 0 && (

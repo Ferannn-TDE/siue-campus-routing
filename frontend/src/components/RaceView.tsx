@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Pause, Play, RotateCcw } from 'lucide-react';
 import CampusMap from '@/components/map/CampusMap';
 import type { ComparisonResponse, Edge, Node, PathResponse } from '@/types';
 import { stepState } from '@/lib/steps';
-import { checksRatio, rateFromSlider, rateToFinishIn, sliderFromRate, stepAtOps, totalOps } from '@/lib/race';
+import { raceSummary } from '@/lib/announce';
+import { rateFromSlider, rateToFinishIn, sliderFromRate, stepAtOps, totalOps } from '@/lib/race';
 import { useRace } from '@/lib/useRace';
 import { createMapSync } from '@/lib/mapSync';
 import { isTypingTarget } from '@/lib/playback';
@@ -22,6 +23,8 @@ interface RaceViewProps {
   theme?: MapTheme;
   /** Start at the rate that finishes the race in about TARGET_SECONDS (used by the intro). */
   autoSpeed?: boolean;
+  /** Called with the summary text each time the race reaches its end. */
+  onFinish?: (summary: string) => void;
 }
 
 /** Playback length the "~10 s" preset and the intro aim for. */
@@ -44,6 +47,7 @@ export default function RaceView({
   onNodeClick,
   theme,
   autoSpeed = false,
+  onFinish,
 }: RaceViewProps) {
   const sides = [
     { id: 'dijkstra', label: 'Dijkstra', data: comparison.dijkstra },
@@ -53,10 +57,13 @@ export default function RaceView({
   const maxOps = Math.max(...sides.map((s) => totalOps(s.data.steps)));
   const autoRate = rateToFinishIn(maxOps, TARGET_SECONDS);
   const race = useRace(maxOps, raceKey, autoSpeed ? autoRate : undefined);
-  const dTotal = totalOps(comparison.dijkstra.steps);
-  const fwTotal = totalOps(comparison.floydWarshall.steps);
-  const ratio = fwTotal >= dTotal ? checksRatio(fwTotal, dTotal) : checksRatio(dTotal, fwTotal);
-  const [moreName, fewerName] = fwTotal >= dTotal ? ['Floyd-Warshall', 'Dijkstra'] : ['Dijkstra', 'Floyd-Warshall'];
+  const summary = useMemo(() => raceSummary(comparison), [comparison]);
+
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  useEffect(() => {
+    if (race.finished && summary) onFinishRef.current?.(`${summary.headline} ${summary.times}`);
+  }, [race.finished, summary]);
   const sync = useMemo(() => createMapSync(), []);
 
   const { toggle } = race;
@@ -119,21 +126,13 @@ export default function RaceView({
           aria-label="Race controls"
           className="pointer-events-auto w-full max-w-2xl rounded-xl border border-line bg-surface shadow-lg px-3 py-2.5"
         >
-          <p aria-live="polite" className="empty:hidden mb-2 text-sm">
-            {race.finished && ratio && (
-              <>
-                <span className="font-medium">
-                  {moreName} did <span className="tabular">{ratio}×</span> as many checks as {fewerName} for this
-                  route.
-                </span>{' '}
-                <span className="text-muted">
-                  Measured run time: Dijkstra{' '}
-                  <span className="tabular">{comparison.dijkstra.executionTimeMs.toFixed(3)} ms</span>, Floyd-Warshall{' '}
-                  <span className="tabular">{comparison.floydWarshall.executionTimeMs.toFixed(3)} ms</span>.
-                </span>
-              </>
-            )}
-          </p>
+          {/* Announced through the page's live region (onFinish), so not live here. */}
+          {race.finished && summary && (
+            <p className="mb-2 text-sm tabular">
+              <span className="font-medium">{summary.headline}</span>{' '}
+              <span className="text-muted">{summary.times}</span>
+            </p>
+          )}
           <div className="flex items-center gap-3 flex-wrap">
             <button
               type="button"
