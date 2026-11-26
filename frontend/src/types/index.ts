@@ -19,10 +19,9 @@ export interface Node {
   x: number;          // Normalized 0-100 for SVG map (west=0, east=100)
   y: number;          // Normalized 0-100 for SVG map (north=0, south=100)
   type: NodeType;
-  // Real GPS data from data/buildings.json
-  latitude?: number;
-  longitude?: number;
-  elevation?: number; // metres above sea level
+  latitude: number;
+  longitude: number;
+  elevation: number; // metres above sea level
 }
 
 export interface Edge {

@@ -28,6 +28,10 @@ Import the repository and set **Root Directory** to `frontend`. Vercel detects N
 
 `NEXT_PUBLIC_*` variables are baked in at build time, so redeploy the frontend after changing it.
 
+### Map tiles
+
+The map uses [Stadia Maps](https://stadiamaps.com/) Alidade Smooth tiles by default. They work on `localhost` without a key; for a deployed site, create a free Stadia account and add the frontend's domain under *Authentication* so tile requests from it are accepted. To use another provider, set `NEXT_PUBLIC_TILE_URL_LIGHT`, `NEXT_PUBLIC_TILE_URL_DARK` and `NEXT_PUBLIC_TILE_ATTRIBUTION` (see `frontend/.env.example`).
+
 ## Things to know
 
 - Free Render instances sleep when idle. The first request after a pause can take 30+ seconds, and the frontend shows its "Connection Error" screen until the backend wakes up.

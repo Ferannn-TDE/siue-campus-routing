@@ -90,18 +90,6 @@ body {
   fill: none;
 }
 
-.route-line.route-draw {
-  stroke-dasharray: 4000;
-  stroke-dashoffset: 4000;
-  animation: drawRoute 1.6s ease-in-out forwards;
-}
-
-@keyframes drawRoute {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 .node {
   cursor: pointer;
   transition: fill 0.25s, stroke 0.25s;

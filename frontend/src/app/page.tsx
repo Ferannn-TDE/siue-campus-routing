@@ -3,13 +3,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 import TopBar from '@/components/TopBar';
-import CampusMap from '@/components/CampusMap';
+import CampusMap from '@/components/map/CampusMap';
 import AlgorithmSelector, { type AlgorithmChoice } from '@/components/AlgorithmSelector';
 import BuildingSelector from '@/components/BuildingSelector';
 import ResultsPanel from '@/components/ResultsPanel';
 import StepVisualizer from '@/components/StepVisualizer';
 import PreferencesPanel from '@/components/PreferencesPanel';
 import { api } from '@/lib/api';
+import { stepState } from '@/lib/steps';
 import type {
   AccessibilityInfo,
   AlgorithmStep,
@@ -213,8 +214,7 @@ export default function Home() {
               nodes={nodes}
               edges={edges}
               path={path}
-              visitedNodes={currentStep?.visited ?? []}
-              currentNode={currentStep?.current ?? null}
+              stepState={stepState(currentStep)}
               selectedStart={selectedStart}
               selectedEnd={selectedEnd}
               onNodeClick={handleNodeClick}
