@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from algorithms import ALGORITHMS, dijkstra, floyd_warshall
+from algorithms import ALGORITHMS, dijkstra, floyd_warshall, floyd_warshall_trace
 from campus_data import BUILDINGS, get_adjacency_list, path_distance
 
 BOTH = list(ALGORITHMS.values())
@@ -144,3 +144,53 @@ def test_floyd_warshall_agrees_with_dijkstra_on_campus(i):
     assert fw.route_cost == pytest.approx(d.route_cost)
     assert path_distance(fw.path) == pytest.approx(fw.route_cost)
     assert fw.path[0] == start and fw.path[-1] == end
+
+
+@pytest.mark.parametrize("algorithm", BOTH)
+@pytest.mark.parametrize(("graph", "start", "end"), [(SMALL, "A", "C"), (SMALL, "A", "E"), (SMALL, "B", "B")])
+def test_step_counters_are_cumulative_and_end_at_totals(algorithm, graph, start, end):
+    result = algorithm(graph, start, end)
+    nodes = [s["nodesVisited"] for s in result.steps]
+    checks = [s["edgesRelaxed"] for s in result.steps]
+    assert nodes == sorted(nodes) and checks == sorted(checks)
+    assert (nodes[-1], checks[-1]) == (result.nodes_visited, result.edges_relaxed)
+
+
+def test_floyd_warshall_relaxation_count_on_campus():
+    """Every finite dist[i][k] + dist[k][j] comparison is counted.
+
+    Pairs where either half is still infinite are skipped before comparing, so
+    the count on the campus graph is below the 57^3 = 185,193 loop iterations.
+    """
+    dist = {(a, b): (0.0 if a == b else math.inf) for a in NODES for b in NODES}
+    for u, neighbors in CAMPUS.items():
+        for v, w in neighbors:
+            dist[u, v] = min(dist[u, v], w)
+    expected = 0
+    for k in NODES:
+        for i in NODES:
+            if dist[i, k] == math.inf:
+                continue
+            for j in NODES:
+                if dist[k, j] == math.inf:
+                    continue
+                expected += 1
+                dist[i, j] = min(dist[i, j], dist[i, k] + dist[k, j])
+
+    result = floyd_warshall(CAMPUS, NODES[0], NODES[1], record_steps=False)
+    assert result.edges_relaxed == expected == 98_494
+    assert result.edges_relaxed < len(NODES) ** 3 == 185_193
+
+
+def test_floyd_warshall_trace_replays_to_all_pairs():
+    trace = floyd_warshall_trace(CAMPUS)
+    assert trace["nodes"] == NODES
+    assert len(trace["updates"]) == len(NODES)
+    matrix = [row[:] for row in trace["initial"]]
+    for changed in trace["updates"]:
+        for i, j, d in changed:
+            matrix[i][j] = d
+    ref = reference_all_pairs()
+    for i, a in enumerate(NODES):
+        for j, b in enumerate(NODES):
+            assert matrix[i][j] == pytest.approx(ref[a, b], abs=0.06), (a, b)

@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from algorithms import ALGORITHM_INFO, ALGORITHMS, AlgorithmResult, Graph
+from algorithms import ALGORITHM_INFO, ALGORITHMS, AlgorithmResult, Graph, floyd_warshall_trace
 from campus_data import (
     BUILDING_CATEGORIES,
     BUILDING_NAMES,
@@ -376,6 +376,18 @@ def _analysis(d: PathResponse, fw: PathResponse) -> str:
     )
     parts.append(f"{faster[0]} was faster at {faster[1]:.3f}ms.")
     return " ".join(parts)
+
+
+class MatrixRequest(BaseModel):
+    preferences: RoutePreferences | None = None
+
+
+@app.post("/api/floyd-warshall/matrix")
+async def floyd_warshall_matrix(request: MatrixRequest) -> dict[str, Any]:
+    """Initial distance matrix plus per-k improvements, for the heatmap view."""
+    prefs = request.preferences if request.preferences and not request.preferences.is_default() else None
+    graph = build_preference_graph(prefs) if prefs else get_adjacency_list()
+    return floyd_warshall_trace(graph)
 
 
 @app.get("/api/path/steps/{algorithm}")

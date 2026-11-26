@@ -121,3 +121,20 @@ def test_schedule_status(time, rush):
 def test_steps_endpoint():
     data = client.get("/api/path/steps/dijkstra", params={"start": MUC, "end": LIBRARY}).json()
     assert data["success"] and data["totalSteps"] == len(data["steps"]) > 0
+
+
+def test_floyd_warshall_matrix_endpoint():
+    data = post("/api/floyd-warshall/matrix")
+    n = len(data["nodes"])
+    assert n == 57
+    assert len(data["initial"]) == n and len(data["initial"][0]) == n
+    assert len(data["updates"]) == n
+    blocked = post("/api/floyd-warshall/matrix", preferences={"wheelchair_only": True})
+    observatory = blocked["nodes"].index("physics_observatory")
+    assert all(d == -1 for j, d in enumerate(blocked["initial"][observatory]) if j != observatory)
+
+
+def test_steps_carry_cumulative_counters():
+    data = post("/api/path", start=MUC, end=LIBRARY, algorithm="floydWarshall")
+    last = data["steps"][-1]
+    assert (last["nodesVisited"], last["edgesRelaxed"]) == (data["nodesVisited"], data["edgesRelaxed"])

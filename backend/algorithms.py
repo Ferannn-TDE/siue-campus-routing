@@ -108,6 +108,8 @@ def dijkstra(
                     "visited": list(visited),
                     "queue": [n for _, n in heap],
                     "message": message,
+                    "nodesVisited": nodes_visited,
+                    "edgesRelaxed": edges_relaxed,
                     **extra,
                 }
             )
@@ -145,6 +147,9 @@ def dijkstra(
                     updated=neighbor,
                     newDistance=new_dist,
                 )
+
+    if distances[end] == INF:
+        record("exhausted", start, f"Queue empty: {label(end, end)} is unreachable")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
@@ -231,6 +236,8 @@ def floyd_warshall(
                 "visited": [start],
                 "queue": [],
                 "message": "Initialize distance matrix with direct edges and zero self-distances.",
+                "nodesVisited": 0,
+                "edgesRelaxed": 0,
             }
         )
 
@@ -268,8 +275,25 @@ def floyd_warshall(
                     "queue": [],
                     "message": f"Iteration {k + 1}: updated distances from "
                     f"{label(start, start)} via {label(via, via)}.",
+                    "nodesVisited": k + 1,
+                    "edgesRelaxed": edges_relaxed,
                 }
             )
+
+    if record_steps and dist[s][t] == INF:
+        steps.append(
+            {
+                "step": len(steps),
+                "action": "exhausted",
+                "current": start,
+                "distances": start_row(),
+                "visited": [start],
+                "queue": [],
+                "message": f"All {n} intermediates tried: {label(end, end)} is unreachable.",
+                "nodesVisited": n,
+                "edgesRelaxed": edges_relaxed,
+            }
+        )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000
 
@@ -300,6 +324,8 @@ def floyd_warshall(
                 "visited": path,
                 "queue": [],
                 "message": f"Path found from {label(start, start)} to {label(end, end)}.",
+                "nodesVisited": n,
+                "edgesRelaxed": edges_relaxed,
             }
         )
 
@@ -314,6 +340,46 @@ def floyd_warshall(
         success=True,
         steps=steps,
     )
+
+
+def floyd_warshall_trace(graph: Graph) -> dict[str, Any]:
+    """Full Floyd-Warshall run recorded compactly for the heatmap.
+
+    Returns the node order, the initial distance matrix (-1 = no direct edge)
+    and, for each intermediate ``k``, the cells that improved as
+    ``[i, j, new_distance]``. Replaying the updates in order reproduces the
+    final all-pairs matrix.
+    """
+    node_ids = list(graph.keys())
+    index = {nid: i for i, nid in enumerate(node_ids)}
+    n = len(node_ids)
+    dist = [[INF] * n for _ in range(n)]
+    for i in range(n):
+        dist[i][i] = 0.0
+    for u, neighbors in graph.items():
+        for v, weight in neighbors:
+            dist[index[u]][index[v]] = min(dist[index[u]][index[v]], weight)
+
+    initial = [[round(d, 1) if d != INF else -1 for d in row] for row in dist]
+    updates: list[list[list[float]]] = []
+    for k in range(n):
+        changed: list[list[float]] = []
+        row_k = dist[k]
+        for i in range(n):
+            d_ik = dist[i][k]
+            if d_ik == INF:
+                continue
+            row_i = dist[i]
+            for j in range(n):
+                if row_k[j] == INF:
+                    continue
+                candidate = d_ik + row_k[j]
+                if candidate < row_i[j]:
+                    row_i[j] = candidate
+                    changed.append([i, j, round(candidate, 1)])
+        updates.append(changed)
+
+    return {"nodes": node_ids, "initial": initial, "updates": updates}
 
 
 ALGORITHMS = {
