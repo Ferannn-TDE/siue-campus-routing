@@ -1,3 +1,5 @@
+> **Note:** This paper describes an earlier multi-criteria design of the project: Multi-Criteria Dijkstra, a NAMOA\* Pareto optimizer, a time-window scheduler, and A\* comparisons. That version lived in an OSM-based backend that has since been removed (it is still in git history). The current app implements Dijkstra and Floyd-Warshall with preference-weighted edges. See the [README](../README.md) for what is built today.
+
 # Smart Multi-Modal Campus Routing and Scheduling Optimizer: A Multi-Algorithm Approach to Accessible, Time-Aware Pathfinding on the SIUE Campus Graph
 
 **Odedairo Oluwaferanmi**
