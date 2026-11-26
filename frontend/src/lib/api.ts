@@ -26,6 +26,7 @@ function getApiBase(): string {
 
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${getApiBase()}${endpoint}`, {
+    signal: AbortSignal.timeout(20_000), // a hung request counts as a failure so it can be retried
     ...options,
     headers: { 'Content-Type': 'application/json', ...options?.headers },
   });

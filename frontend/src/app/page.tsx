@@ -18,6 +18,8 @@ import { usePlayback } from '@/lib/usePlayback';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { DEFAULT_ALGORITHM, DEFAULT_PREFERENCES, parseUrlState, serializeUrlState } from '@/lib/urlState';
 import { Check, Link2 } from 'lucide-react';
+import { retryUntil } from '@/lib/retry';
+import { ControlsSkeleton, MapStatus, ResultsEmpty, ResultsSkeleton } from '@/components/LoadStates';
 import type {
   AccessibilityInfo,
   AlgorithmType,
@@ -37,8 +39,8 @@ export default function Home() {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [accessibilityData, setAccessibilityData] = useState<Record<string, AccessibilityInfo>>({});
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadState, setLoadState] = useState<'loading' | 'waking' | 'ready' | 'error'>('loading');
+  const [wakeSeconds, setWakeSeconds] = useState(0);
 
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
   const [selectedEnd, setSelectedEnd] = useState<string | null>(null);
@@ -63,33 +65,44 @@ export default function Home() {
   const [fwTraces, setFwTraces] = useState<Record<string, FloydWarshallTrace>>({});
   const [fwTraceError, setFwTraceError] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [graph, access] = await Promise.all([
-          api.getGraph(),
-          api.getAccessibility().catch(() => ({ buildings: [] as AccessibilityInfo[] })),
-        ]);
-        setNodes(graph.nodes);
-        setEdges(graph.edges);
-        const ids = new Set(graph.nodes.map((n) => n.id));
-        const fromUrl = parseUrlState(window.location.search, (id) => ids.has(id));
-        setSelectedStart(fromUrl.from);
-        setSelectedEnd(fromUrl.to);
-        setSelectedAlgorithm(fromUrl.algorithm);
-        setPreferences(fromUrl.preferences);
-        setAutoRun(Boolean(fromUrl.from && fromUrl.to));
-        setUrlReady(true);
-        setAccessibilityData(Object.fromEntries(access.buildings.map((b) => [b.building_id, b])));
-        setLoadError(null);
-      } catch (err) {
-        console.error('Failed to load graph:', err);
-        setLoadError('The routing server could not be reached.');
-      } finally {
-        setIsLoading(false);
-      }
-    })();
+  const loadCampus = useCallback(async () => {
+    setLoadState('loading');
+    setWakeSeconds(0);
+    const started = Date.now();
+    // Free hosting sleeps when idle; if the first response is slow, say so.
+    const slow = setTimeout(() => setLoadState('waking'), 2500);
+    const ticker = setInterval(() => setWakeSeconds(Math.round((Date.now() - started) / 1000)), 1000);
+    try {
+      const graph = await retryUntil(() => api.getGraph(), {
+        timeoutMs: 75_000,
+        intervalMs: 3000,
+        onRetry: () => setLoadState('waking'),
+      });
+      const access = await api.getAccessibility().catch(() => ({ buildings: [] as AccessibilityInfo[] }));
+      setNodes(graph.nodes);
+      setEdges(graph.edges);
+      const ids = new Set(graph.nodes.map((n) => n.id));
+      const fromUrl = parseUrlState(window.location.search, (id) => ids.has(id));
+      setSelectedStart(fromUrl.from);
+      setSelectedEnd(fromUrl.to);
+      setSelectedAlgorithm(fromUrl.algorithm);
+      setPreferences(fromUrl.preferences);
+      setAutoRun(Boolean(fromUrl.from && fromUrl.to));
+      setUrlReady(true);
+      setAccessibilityData(Object.fromEntries(access.buildings.map((b) => [b.building_id, b])));
+      setLoadState('ready');
+    } catch (err) {
+      console.error('Failed to load graph:', err);
+      setLoadState('error');
+    } finally {
+      clearTimeout(slow);
+      clearInterval(ticker);
+    }
   }, []);
+
+  useEffect(() => {
+    loadCampus();
+  }, [loadCampus]);
 
   const clearResults = useCallback(() => {
     setResult(null);
@@ -126,7 +139,7 @@ export default function Home() {
       setRequestId((r) => r + 1);
     } catch (err) {
       console.error('Failed to find path:', err);
-      setRouteError('The route request failed. Check that the server is running, then try again.');
+      setRouteError('The route request failed. The server may be restarting.');
     } finally {
       setIsCalculating(false);
     }
@@ -187,7 +200,9 @@ export default function Home() {
       .catch(() => setFwTraceError('Could not load the distance matrix.'));
   }, [needsFwTrace, prefsKey, preferences, fwTraces]);
 
-  const controls = (
+  const controls = loadState !== 'ready' ? (
+    <ControlsSkeleton />
+  ) : (
     <div className="p-4 space-y-5">
       <BuildingSelector
         nodes={nodes}
@@ -231,12 +246,19 @@ export default function Home() {
         {copied ? 'Link copied to clipboard' : ''}
       </p>
       {routeError && (
-        <p role="alert" className="text-sm text-route">
-          {routeError}
-        </p>
+        <div role="alert" className="rounded-lg border border-line bg-paper p-3 text-sm">
+          <p>{routeError}</p>
+          <button type="button" onClick={handleFindPath} className="mt-2 font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </div>
       )}
       <AlgorithmSelector selectedAlgorithm={selectedAlgorithm} onSelect={setSelectedAlgorithm} />
       <PreferencesPanel preferences={preferences} onChange={setPreferences} />
+      {isCalculating && <ResultsSkeleton />}
+      {!isCalculating && !result && !comparison && !routeError && (
+        <ResultsEmpty ready={Boolean(selectedStart && selectedEnd)} />
+      )}
       <div className="border-t border-line pt-4 empty:hidden">
         <ResultsPanel
           result={result}
@@ -248,26 +270,8 @@ export default function Home() {
     </div>
   );
 
-  const mapArea = isLoading ? (
-    <div className="absolute inset-0 grid place-items-center">
-      <div className="spinner" aria-label="Loading campus data" />
-    </div>
-  ) : loadError ? (
-    <div className="absolute inset-0 grid place-items-center p-6 text-center">
-      <div className="max-w-sm">
-        <p className="font-medium">{loadError}</p>
-        <p className="text-sm text-muted mt-1">
-          Start it with <code className="px-1 rounded bg-paper border border-line">make backend</code>, then reload.
-        </p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="mt-4 h-9 px-4 rounded-lg bg-ink text-surface text-sm font-medium"
-        >
-          Reload
-        </button>
-      </div>
-    </div>
+  const mapArea = loadState !== 'ready' ? (
+    <MapStatus state={loadState} seconds={wakeSeconds} onRetry={loadCampus} />
   ) : racing && comparison ? (
     <RaceView
       comparison={comparison}
