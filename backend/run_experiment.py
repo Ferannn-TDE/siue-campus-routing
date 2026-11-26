@@ -1,191 +1,184 @@
 """
-Experiment script: Compare Dijkstra and Floyd-Warshall on SIUE campus graph.
-Outputs tables and CSV/JSON for Results and Discussion (tables and charts).
-Run from repo root: python backend/run_experiment.py
-Or from backend: python run_experiment.py
+Benchmark Dijkstra vs Floyd-Warshall on the SIUE campus graph.
+
+    python backend/run_experiment.py            # writes docs/results/
+    python backend/run_experiment.py --runs 200
+
+Counts (nodes visited, relaxation checks, distances) are deterministic.
+Timings depend on the machine, so each measurement is the median of
+``--runs`` repetitions after a warm-up, with step recording turned off so
+only the algorithm itself is timed.
 """
 
-import sys
-import os
-import json
+from __future__ import annotations
+
+import argparse
 import csv
-from typing import List, Tuple, Dict, Any
+import json
+import platform
+import statistics
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
-# Allow running from project root or from backend
-if __name__ == "__main__":
-    backend_dir = os.path.dirname(os.path.abspath(__file__))
-    if backend_dir not in sys.path:
-        sys.path.insert(0, backend_dir)
-    os.chdir(backend_dir)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from campus_data import BUILDINGS
-from algorithms import dijkstra, floyd_warshall, run_all_algorithms
+from algorithms import AlgorithmResult, dijkstra, floyd_warshall  # noqa: E402
+from campus_data import BUILDING_NAMES, EDGES, get_adjacency_list  # noqa: E402
 
-# Route pairs: (start_id, end_id, label) — mix of short, medium, long paths
-ROUTE_PAIRS: List[Tuple[str, str, str]] = [
-    ("8", "5", "MUC → Library (short)"),
-    ("4", "6", "Peck → Dunham (short)"),
-    ("1", "19", "Rendleman → Engineering (medium)"),
-    ("8", "27", "MUC → Pharmacy (medium)"),
-    ("5", "20", "Library → Birger Hall (medium)"),
-    ("41", "31", "Sports Complex → TMC (long)"),
-    ("33", "20", "Evergreen Hall → Birger (long)"),
-    ("12", "37", "Fitness Center → Dental Clinic (long)"),
-    ("P11", "P9", "Parking P11 → P9 (cross-campus)"),
-    ("17", "48", "Woodland Hall → Gardens (long)"),
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_OUT = REPO_ROOT / "docs" / "results"
+
+# (start, end, label): short, medium and long walks across campus.
+ROUTES: list[tuple[str, str, str]] = [
+    ("morris_university_center", "lovejoy_library", "MUC → Library"),
+    ("peck_hall", "dunham_hall", "Peck → Dunham"),
+    ("rendleman_hall", "engineering_building", "Rendleman → Engineering"),
+    ("morris_university_center", "school_of_pharmacy_lab", "MUC → Pharmacy Lab"),
+    ("lovejoy_library", "b_barnard_birger_hall", "Library → Birger Hall"),
+    ("siue_recplex", "technology_and_management_center", "Rec Plex → TMC"),
+    ("evergreen_residence_hall", "science_west_building", "Evergreen → Science West"),
+    ("student_fitness_center", "100_north_research_drive", "Fitness Center → Research Dr"),
+    ("parking_lot_p11", "parking_lot_p9", "Lot P11 → Lot P9"),
+    ("woodland_residence_hall", "physics_observatory", "Woodland → Observatory"),
 ]
 
-NUM_RUNS = 5  # For execution time: run each (algo, route) this many times, report mean
+Algorithm = Callable[..., AlgorithmResult]
 
 
-def run_experiment() -> List[Dict[str, Any]]:
-    """Run all algorithms on all routes. Returns list of row dicts."""
+def median_ms(fn: Callable[[], Any], runs: int, warmup: int = 3) -> float:
+    for _ in range(warmup):
+        fn()
+    samples = []
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        fn()
+        samples.append((time.perf_counter() - t0) * 1000)
+    return statistics.median(samples)
+
+
+def per_route(graph: dict, runs: int) -> list[dict[str, Any]]:
     rows = []
-    for start, end, label in ROUTE_PAIRS:
-        if start not in BUILDINGS or end not in BUILDINGS:
-            print(f"Skip (missing node): {label}", file=sys.stderr)
-            continue
-        results = run_all_algorithms(start, end)
-        d, fw = results["dijkstra"], results["floydWarshall"]
-        if not (d.success and fw.success):
-            print(f"Skip (no path): {label}", file=sys.stderr)
-            continue
-        # Optional: multiple runs for timing
-        times_d = [dijkstra(start, end).execution_time_ms for _ in range(NUM_RUNS)]
-        times_fw = [floyd_warshall(start, end).execution_time_ms for _ in range(NUM_RUNS)]
-        row = {
-            "route": label,
-            "start": start,
-            "end": end,
-            "path_length_steps": len(d.path),
-            "total_distance_m": round(d.total_distance, 1),
-            "dijkstra_time_ms": sum(times_d) / NUM_RUNS,
-            "floyd_warshall_time_ms": sum(times_fw) / NUM_RUNS,
-            "dijkstra_nodes": d.nodes_visited,
-            "floyd_warshall_nodes": fw.nodes_visited,
-            "floyd_warshall_edges_relaxed": fw.edges_relaxed,
-            "dijkstra_edges": d.edges_relaxed,
-            "floyd_warshall_edges": fw.edges_relaxed,
-        }
-        rows.append(row)
+    for start, end, label in ROUTES:
+        d = dijkstra(graph, start, end, record_steps=False)
+        fw = floyd_warshall(graph, start, end, record_steps=False)
+        assert d.success and fw.success, f"no path for {label}"
+        assert abs(d.route_cost - fw.route_cost) < 1e-6, f"algorithms disagree on {label}"
+        rows.append(
+            {
+                "route": label,
+                "distance_m": round(d.route_cost, 1),
+                "hops": len(d.path) - 1,
+                "dijkstra_ms": round(
+                    median_ms(lambda s=start, e=end: dijkstra(graph, s, e, record_steps=False), runs), 4
+                ),
+                "floyd_warshall_ms": round(
+                    median_ms(lambda s=start, e=end: floyd_warshall(graph, s, e, record_steps=False), runs), 4
+                ),
+                "dijkstra_nodes": d.nodes_visited,
+                "floyd_warshall_nodes": fw.nodes_visited,
+                "dijkstra_relaxations": d.edges_relaxed,
+                "floyd_warshall_relaxations": fw.edges_relaxed,
+            }
+        )
     return rows
 
 
-def print_tables(rows: List[Dict[str, Any]]) -> None:
-    """Print formatted tables for copy-paste into paper."""
-    print("\n" + "=" * 100)
-    print("TABLE 1: Per-route results (distance, execution time ms, nodes visited)")
-    print("=" * 100)
-    print(f"{'Route':<45} {'Dist(m)':>8} {'Dijkstra':>12} {'Floyd-Warshall':>16}  |  Nodes: D / FW")
-    print("-" * 95)
-    for r in rows:
-        print(
-            f"{r['route']:<45} {r['total_distance_m']:>8.1f} "
-            f"{r['dijkstra_time_ms']:>10.3f} {r['floyd_warshall_time_ms']:>14.3f}  |  "
-            f"{r['dijkstra_nodes']:>4} / {r['floyd_warshall_nodes']:>4}"
-        )
-    print()
+def all_pairs(graph: dict, runs: int) -> dict[str, float]:
+    """Cost of answering every (start, end) query: repeated Dijkstra vs one Floyd-Warshall run."""
+    nodes = list(graph)
+    pairs = [(a, b) for a in nodes for b in nodes if a != b]
 
-    print("=" * 100)
-    print("TABLE 2: Summary statistics (mean across routes)")
-    print("=" * 100)
-    n = len(rows)
-    avg_d_time = sum(r["dijkstra_time_ms"] for r in rows) / n
-    avg_fw_time = sum(r["floyd_warshall_time_ms"] for r in rows) / n
-    avg_d_nodes = sum(r["dijkstra_nodes"] for r in rows) / n
-    avg_fw_nodes = sum(r["floyd_warshall_nodes"] for r in rows) / n
-    avg_d_edges = sum(r["dijkstra_edges"] for r in rows) / n
-    avg_fw_edges = sum(r["floyd_warshall_edges"] for r in rows) / n
-    print(f"Mean execution time (ms):  Dijkstra = {avg_d_time:.4f},  Floyd-Warshall = {avg_fw_time:.4f}")
-    print(f"Mean nodes visited:        Dijkstra = {avg_d_nodes:.2f},  Floyd-Warshall = {avg_fw_nodes:.2f}  (FW: |V|, all nodes in matrix)")
-    print(f"Mean edges relaxed:        Dijkstra = {avg_d_edges:.2f},  Floyd-Warshall = {avg_fw_edges:.2f}")
-    print()
+    def every_pair_dijkstra() -> None:
+        for a, b in pairs:
+            dijkstra(graph, a, b, record_steps=False)
 
-    print("=" * 100)
-    print("TABLE 3: Path length (number of segments) and total distance by route")
-    print("=" * 100)
-    print(f"{'Route':<45} {'Segments':>10} {'Distance (m)':>14}")
-    print("-" * 72)
-    for r in rows:
-        print(f"{r['route']:<45} {r['path_length_steps']:>10} {r['total_distance_m']:>14.1f}")
-    print()
-
-
-def write_csv_for_charts(rows: List[Dict[str, Any]], out_dir: str) -> None:
-    """Write CSV files for use in Excel/Google Sheets/plotting."""
-    os.makedirs(out_dir, exist_ok=True)
-
-    # execution_time_by_route.csv: one row per route, columns = algorithm times
-    path1 = os.path.join(out_dir, "execution_time_by_route.csv")
-    with open(path1, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["route", "Dijkstra_ms", "FloydWarshall_ms", "distance_m"])
-        for r in rows:
-            w.writerow([
-                r["route"],
-                round(r["dijkstra_time_ms"], 4),
-                round(r["floyd_warshall_time_ms"], 4),
-                r["total_distance_m"],
-            ])
-    print(f"Wrote {path1}")
-
-    # nodes_visited_by_route.csv
-    path2 = os.path.join(out_dir, "nodes_visited_by_route.csv")
-    with open(path2, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["route", "Dijkstra_nodes", "FloydWarshall_nodes", "FloydWarshall_edges_relaxed", "path_segments", "distance_m"])
-        for r in rows:
-            w.writerow([
-                r["route"],
-                r["dijkstra_nodes"],
-                r["floyd_warshall_nodes"],
-                r["floyd_warshall_edges_relaxed"],
-                r["path_length_steps"],
-                r["total_distance_m"],
-            ])
-    print(f"Wrote {path2}")
-
-    # summary_for_charts.json (for scripting charts)
-    summary = {
-        "routes": [r["route"] for r in rows],
-        "mean_execution_time_ms": {
-            "Dijkstra": round(avg(rows, "dijkstra_time_ms"), 4),
-            "Floyd-Warshall": round(avg(rows, "floyd_warshall_time_ms"), 4),
-        },
-        "mean_nodes_visited": {
-            "Dijkstra": round(avg(rows, "dijkstra_nodes"), 2),
-            "Floyd-Warshall": round(avg(rows, "floyd_warshall_nodes"), 2),
-        },
-        "mean_edges_relaxed": {
-            "Dijkstra": round(avg(rows, "dijkstra_edges"), 2),
-            "Floyd-Warshall": round(avg(rows, "floyd_warshall_edges"), 2),
-        },
-        "per_route": rows,
+    first = nodes[0]
+    return {
+        "queries": len(pairs),
+        "dijkstra_all_pairs_ms": round(median_ms(every_pair_dijkstra, max(3, runs // 20), warmup=1), 2),
+        "floyd_warshall_once_ms": round(
+            median_ms(lambda: floyd_warshall(graph, first, first, record_steps=False), runs), 2
+        ),
     }
-    path3 = os.path.join(out_dir, "summary_for_charts.json")
-    with open(path3, "w") as f:
-        json.dump(summary, f, indent=2)
-    print(f"Wrote {path3}")
 
 
-def avg(rows: List[Dict], key: str) -> float:
-    n = len(rows)
-    return sum(r[key] for r in rows) / n if n else 0
+def markdown(rows: list[dict[str, Any]], totals: dict[str, float], meta: dict[str, Any]) -> str:
+    lines = [
+        f"Graph: {meta['nodes']} nodes, {meta['edges']} edges. "
+        f"Median of {meta['runs']} runs on {meta['machine']} (Python {meta['python']}).",
+        "",
+        "| Route | Distance (m) | Dijkstra (ms) | Floyd-Warshall (ms) | Nodes visited (D / FW) "
+        "| Relaxation checks (D / FW) |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for r in rows:
+        lines.append(
+            f"| {r['route']} | {r['distance_m']:.1f} | {r['dijkstra_ms']:.3f} | {r['floyd_warshall_ms']:.3f} "
+            f"| {r['dijkstra_nodes']} / {r['floyd_warshall_nodes']} "
+            f"| {r['dijkstra_relaxations']:,} / {r['floyd_warshall_relaxations']:,} |"
+        )
+    lines += [
+        "",
+        f"All {totals['queries']:,} start/end pairs: repeated Dijkstra took "
+        f"{totals['dijkstra_all_pairs_ms']:.1f} ms in total; one Floyd-Warshall run took "
+        f"{totals['floyd_warshall_once_ms']:.1f} ms.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
-def main():
-    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    out_dir = os.path.join(base, "output")
+def mermaid_chart(rows: list[dict[str, Any]]) -> str:
+    labels = ", ".join(f'"{i + 1}"' for i in range(len(rows)))
+    d = ", ".join(f"{r['dijkstra_ms']:.3f}" for r in rows)
+    fw = ", ".join(f"{r['floyd_warshall_ms']:.3f}" for r in rows)
+    top = max(r["floyd_warshall_ms"] for r in rows) * 1.1
+    return (
+        "```mermaid\n"
+        "xychart-beta\n"
+        '    title "Median time per query (ms): bars = Floyd-Warshall, line = Dijkstra"\n'
+        f'    x-axis "Route #" [{labels}]\n'
+        f'    y-axis "ms" 0 --> {top:.2f}\n'
+        f"    bar [{fw}]\n"
+        f"    line [{d}]\n"
+        "```\n"
+    )
 
-    print("Running experiment (Dijkstra, Floyd-Warshall) on SIUE campus graph...")
-    rows = run_experiment()
-    if not rows:
-        print("No results. Check BUILDINGS and ROUTE_PAIRS.")
-        return
 
-    print_tables(rows)
-    write_csv_for_charts(rows, out_dir)
-    print("\nDone. Use output/*.csv and output/summary_for_charts.json for tables and charts.")
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--runs", type=int, default=100, help="timed repetitions per measurement")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output directory")
+    args = parser.parse_args()
+
+    graph = get_adjacency_list()
+    meta = {
+        "nodes": len(graph),
+        "edges": len(EDGES),
+        "runs": args.runs,
+        "python": platform.python_version(),
+        "machine": f"{platform.system()} {platform.machine()}",
+    }
+    rows = per_route(graph, args.runs)
+    totals = all_pairs(graph, args.runs)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    with open(args.out / "experiment_results.csv", "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    with open(args.out / "summary.json", "w") as fh:
+        json.dump({"meta": meta, "all_pairs": totals, "routes": rows}, fh, indent=2, ensure_ascii=False)
+    md = markdown(rows, totals, meta)
+    (args.out / "results.md").write_text(md + "\n" + mermaid_chart(rows), encoding="utf-8")
+
+    print(md)
+    for i, (start, end, _) in enumerate(ROUTES, 1):
+        print(f"  {i:>2}. {BUILDING_NAMES[start]} → {BUILDING_NAMES[end]}")
+    print(f"\nWrote {args.out.relative_to(REPO_ROOT) if args.out.is_relative_to(REPO_ROOT) else args.out}/")
 
 
 if __name__ == "__main__":
