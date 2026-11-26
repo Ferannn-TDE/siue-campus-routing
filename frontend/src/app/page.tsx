@@ -16,6 +16,8 @@ import { api } from '@/lib/api';
 import { stepState } from '@/lib/steps';
 import { usePlayback } from '@/lib/usePlayback';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { DEFAULT_ALGORITHM, DEFAULT_PREFERENCES, parseUrlState, serializeUrlState } from '@/lib/urlState';
+import { Check, Link2 } from 'lucide-react';
 import type {
   AccessibilityInfo,
   AlgorithmType,
@@ -26,13 +28,6 @@ import type {
   PathResponse,
   RoutePreferences,
 } from '@/types';
-
-const DEFAULT_PREFERENCES: RoutePreferences = {
-  wheelchair_only: false,
-  avoid_stairs: false,
-  max_stairs: 999,
-  departure_time: '',
-};
 
 function preferencesActive(p: RoutePreferences) {
   return p.wheelchair_only || p.avoid_stairs || Boolean(p.departure_time);
@@ -47,7 +42,10 @@ export default function Home() {
 
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
   const [selectedEnd, setSelectedEnd] = useState<string | null>(null);
-  const [selectedAlgorithm, setSelectedAlgorithm] = useState<AlgorithmChoice>('compare');
+  const [selectedAlgorithm, setSelectedAlgorithm] = useState<AlgorithmChoice>(DEFAULT_ALGORITHM);
+  const [urlReady, setUrlReady] = useState(false);
+  const [autoRun, setAutoRun] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [preferences, setPreferences] = useState<RoutePreferences>(DEFAULT_PREFERENCES);
 
   const [result, setResult] = useState<PathResponse | null>(null);
@@ -74,6 +72,14 @@ export default function Home() {
         ]);
         setNodes(graph.nodes);
         setEdges(graph.edges);
+        const ids = new Set(graph.nodes.map((n) => n.id));
+        const fromUrl = parseUrlState(window.location.search, (id) => ids.has(id));
+        setSelectedStart(fromUrl.from);
+        setSelectedEnd(fromUrl.to);
+        setSelectedAlgorithm(fromUrl.algorithm);
+        setPreferences(fromUrl.preferences);
+        setAutoRun(Boolean(fromUrl.from && fromUrl.to));
+        setUrlReady(true);
         setAccessibilityData(Object.fromEntries(access.buildings.map((b) => [b.building_id, b])));
         setLoadError(null);
       } catch (err) {
@@ -125,6 +131,35 @@ export default function Home() {
       setIsCalculating(false);
     }
   }, [selectedStart, selectedEnd, selectedAlgorithm, preferences, clearResults]);
+
+  // A shared link with both ends runs the route once the state is applied.
+  useEffect(() => {
+    if (!autoRun || !selectedStart || !selectedEnd) return;
+    setAutoRun(false);
+    handleFindPath();
+  }, [autoRun, selectedStart, selectedEnd, handleFindPath]);
+
+  // Keep the address bar shareable without adding history entries.
+  useEffect(() => {
+    if (!urlReady) return;
+    const qs = serializeUrlState({
+      from: selectedStart,
+      to: selectedEnd,
+      algorithm: selectedAlgorithm,
+      preferences,
+    });
+    if (qs !== window.location.search) window.history.replaceState(null, '', `${window.location.pathname}${qs}`);
+  }, [urlReady, selectedStart, selectedEnd, selectedAlgorithm, preferences]);
+
+  const copyLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }, []);
 
   const handleReset = useCallback(() => {
     setSelectedStart(null);
@@ -181,7 +216,20 @@ export default function Home() {
         >
           Reset
         </button>
+        <button
+          type="button"
+          onClick={copyLink}
+          disabled={!selectedStart || !selectedEnd}
+          aria-label={copied ? 'Link copied' : 'Copy a link to this route'}
+          title={copied ? 'Link copied' : 'Copy a link to this route'}
+          className="h-10 w-10 grid place-items-center rounded-lg border border-line text-ink hover:bg-paper disabled:opacity-40"
+        >
+          {copied ? <Check size={16} className="text-settled" /> : <Link2 size={16} />}
+        </button>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {copied ? 'Link copied to clipboard' : ''}
+      </p>
       {routeError && (
         <p role="alert" className="text-sm text-route">
           {routeError}
