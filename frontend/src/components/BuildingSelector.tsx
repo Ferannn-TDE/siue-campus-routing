@@ -34,7 +34,7 @@ export default function BuildingSelector({
 }: BuildingSelectorProps) {
   return (
     <div className="space-y-2">
-      <h3 className="font-medium text-sm">Route</h3>
+      <h2 className="font-medium text-sm">Route</h2>
       <BuildingCombobox
         label="From"
         marker="rounded-full bg-ink"
@@ -196,7 +196,8 @@ function BuildingCombobox({
           onKeyDown={onKeyDown}
           className="w-full h-10 pl-8 pr-8 rounded-lg border border-line bg-surface text-sm placeholder:text-muted focus:placeholder:text-ink focus:outline-none focus:ring-2 focus:ring-[var(--focus)] focus:border-transparent"
         />
-        {selected && query === null && (
+        {/* Kept mounted while searching so Tab from the input has somewhere to land. */}
+        {selected && (
           <button
             type="button"
             onClick={() => {

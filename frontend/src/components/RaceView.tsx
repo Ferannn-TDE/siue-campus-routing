@@ -269,10 +269,11 @@ function RaceSide({
         sync={sync}
         theme={theme}
         showLegend={false}
+        mapLabel={`${label} map`}
       />
       <div className="absolute left-2 top-2 md:left-3 md:top-3 z-[450] rounded-lg border border-line bg-surface shadow-sm px-2.5 py-1.5 md:px-3 md:py-2 md:min-w-[220px] text-xs md:text-sm">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="font-medium">{label}</h3>
+          <h2 className="font-medium">{label}</h2>
           {done ? (
             <span className="flex items-center gap-1 text-xs text-settled font-medium">
               <Check size={14} aria-hidden /> Done

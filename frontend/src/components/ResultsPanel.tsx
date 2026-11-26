@@ -61,7 +61,7 @@ function activePreferences(p: RoutePreferences): string[] {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="py-4 border-t border-line first:border-t-0 first:pt-0">
-      <h3 className="text-sm font-medium mb-2">{title}</h3>
+      <h2 className="text-sm font-medium mb-2">{title}</h2>
       {children}
     </section>
   );

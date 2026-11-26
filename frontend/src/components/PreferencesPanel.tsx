@@ -51,7 +51,7 @@ export default function PreferencesPanel({ preferences, onChange }: PreferencesP
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-medium text-sm">Preferences</h3>
+        <h2 className="font-medium text-sm">Preferences</h2>
         {anyActive && (
           <button
             onClick={() => onChange({ wheelchair_only: false, avoid_stairs: false, max_stairs: 999, departure_time: '' })}
@@ -98,8 +98,9 @@ export default function PreferencesPanel({ preferences, onChange }: PreferencesP
 
         {preferences.avoid_stairs && (
           <div className="ml-6 flex items-center gap-2">
-            <label className="text-xs text-muted whitespace-nowrap">Max stairs:</label>
+            <label htmlFor="pref-max-stairs" className="text-xs text-muted whitespace-nowrap">Max stairs:</label>
             <input
+              id="pref-max-stairs"
               type="number"
               min={0}
               max={50}
@@ -121,8 +122,9 @@ export default function PreferencesPanel({ preferences, onChange }: PreferencesP
         <p className="text-xs font-medium text-muted">Schedule</p>
 
         <div>
-          <label className="block text-sm text-ink mb-1">Departure time</label>
+          <label htmlFor="pref-departure" className="block text-sm text-ink mb-1">Departure time</label>
           <input
+            id="pref-departure"
             type="time"
             value={preferences.departure_time}
             onChange={e => update({ departure_time: e.target.value })}

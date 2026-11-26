@@ -163,6 +163,23 @@ body {
   background: var(--route);
 }
 
+/*
+ * The map fills its pane, so an outside focus ring is clipped, and an inset
+ * outline is painted over by Leaflet's tile panes. Draw the ring on top.
+ */
+.leaflet-container:focus-visible {
+  outline: none;
+}
+
+.leaflet-container:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--focus);
+  z-index: 1000;
+  pointer-events: none;
+}
+
 /* Leaflet chrome in our palette */
 .leaflet-container {
   background: var(--paper);

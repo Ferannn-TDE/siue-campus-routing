@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Github, Info, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from '@/lib/useTheme';
+import { useDialog } from '@/lib/useDialog';
 
 const REPO_URL = 'https://github.com/Ferannn-TDE/siue-campus-routing';
 
@@ -16,7 +17,7 @@ export default function TopBar() {
   return (
     <header className="h-14 shrink-0 border-b border-line bg-surface">
       <div className="h-full px-4 flex items-center gap-6">
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/" aria-label="SIUE Campus Routing, home" className="flex items-center gap-2.5 rounded-md">
           <RouteGlyph />
           <span className="font-semibold tracking-tight hidden sm:inline">SIUE Campus Routing</span>
         </Link>
@@ -98,13 +99,14 @@ export function IconButton({
 }
 
 function AboutDialog({ onClose }: { onClose: () => void }) {
+  const { ref, close } = useDialog<HTMLDivElement>(onClose);
   return (
     <div
       className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-4"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      onClick={(e) => e.target === e.currentTarget && close()}
     >
       <div
+        ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-title"
@@ -112,7 +114,7 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-start justify-between mb-3">
           <h2 id="about-title" className="text-lg font-semibold">About this project</h2>
-          <button type="button" onClick={onClose} aria-label="Close" autoFocus className="p-1 -m-1 text-muted hover:text-ink">
+          <button type="button" onClick={close} aria-label="Close" autoFocus className="p-1 -m-1 text-muted hover:text-ink">
             <X size={18} />
           </button>
         </div>

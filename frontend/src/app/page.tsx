@@ -38,6 +38,10 @@ function preferencesActive(p: RoutePreferences) {
   return p.wheelchair_only || p.avoid_stairs || Boolean(p.departure_time);
 }
 
+const PAGE_TITLE = (
+  <h1 className="sr-only">SIUE Campus Routing: walking routes with Dijkstra and Floyd-Warshall</h1>
+);
+
 export default function Home() {
   const { theme } = useTheme();
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -375,6 +379,7 @@ export default function Home() {
           className="relative flex-1 min-h-0 overflow-hidden"
           style={{ '--sheet-h': '16px' } as React.CSSProperties}
         >
+          {PAGE_TITLE}
           <div className="absolute inset-x-0 top-0 isolate" style={{ bottom: Math.max(0, sheetHeight - 16) }}>
             {mapArea}
             {dock}
@@ -390,6 +395,7 @@ export default function Home() {
             {controls}
           </aside>
           <main className="relative flex-1 flex min-w-0">
+            {PAGE_TITLE}
             <div className="relative flex-1 min-w-0">
               {isDesktop && mapArea}
               {isDesktop && dock}

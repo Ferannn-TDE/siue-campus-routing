@@ -35,6 +35,8 @@ export interface LeafletMapProps {
   selectedEnd: string | null;
   onNodeClick: (nodeId: string) => void;
   theme?: MapTheme;
+  /** Accessible name; must differ between maps shown side by side. */
+  mapLabel?: string;
   /** Draw the route progressively when it changes. */
   animateRoute?: boolean;
   /** Mirror pan/zoom with other maps sharing this sync bus. */
@@ -65,6 +67,7 @@ export default function LeafletMap({
   theme = 'light',
   animateRoute = true,
   sync,
+  mapLabel = 'Campus map',
 }: LeafletMapProps) {
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const pos = (n: Node): LatLngExpression => [n.latitude, n.longitude];
@@ -90,6 +93,9 @@ export default function LeafletMap({
   const start = selectedStart ? byId.get(selectedStart) : undefined;
   const end = selectedEnd ? byId.get(selectedEnd) : undefined;
 
+  // Leaflet reads its animation options once, when the map is created.
+  const reduceMotion = prefersReducedMotion();
+
   return (
     <MapContainer
       bounds={bounds}
@@ -99,7 +105,11 @@ export default function LeafletMap({
       maxZoom={19}
       className="h-full w-full"
       keyboard
+      zoomAnimation={!reduceMotion}
+      fadeAnimation={!reduceMotion}
+      markerZoomAnimation={!reduceMotion}
     >
+      <KeyboardAccess label={mapLabel} />
       <TileLayer key={theme} url={TILE_URLS[theme]} attribution={ATTRIBUTION} maxZoom={20} />
       <ZoomControl position="topright" />
       <Viewport bounds={bounds} route={routeLatLngs} />
@@ -164,7 +174,7 @@ function RouteLine({ positions, animate }: { positions: LatLngExpression[]; anim
 
   useEffect(() => {
     const el = ref.current?.getElement() as SVGPathElement | undefined;
-    if (!el || !animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!el || !animate || prefersReducedMotion()) return;
     const length = el.getTotalLength();
     el.style.transition = 'none';
     el.style.strokeDasharray = `${length}`;
@@ -198,6 +208,37 @@ export function coreBounds(nodes: Node[]): L.LatLngBounds {
   return L.latLngBounds((core.length ? core : nodes).map((n) => [n.latitude, n.longitude]));
 }
 
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Keyboard users choose buildings with the From/To search boxes, which list
+ * all of them. Without this, Chrome puts every one of Leaflet's SVG dots and
+ * the start/end pins in the Tab order as unnamed stops. The map itself stays
+ * focusable so it can be panned and zoomed with the arrow and +/- keys.
+ */
+function KeyboardAccess({ label }: { label: string }) {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    container.setAttribute('role', 'region');
+    container.setAttribute(
+      'aria-label',
+      `${label}. Arrow keys pan, plus and minus zoom. Choose buildings with the From and To boxes.`,
+    );
+    const untab = (layer: L.Layer) => {
+      const el = (layer as L.Path | L.Marker).getElement?.();
+      el?.setAttribute('tabindex', '-1');
+    };
+    map.eachLayer(untab);
+    const onAdd = (e: L.LayerEvent) => untab(e.layer);
+    map.on('layeradd', onAdd);
+    return () => {
+      map.off('layeradd', onAdd);
+    };
+  }, [map, label]);
+  return null;
+}
+
 /** Keeps the view sensible: refit on resize, and bring a new route fully into view. */
 function Viewport({ bounds, route }: { bounds: L.LatLngBounds; route: LatLngExpression[] }) {
   const map = useMap();
@@ -216,7 +257,8 @@ function Viewport({ bounds, route }: { bounds: L.LatLngBounds; route: LatLngExpr
     if (route.length < 2) return;
     const routeBounds = L.latLngBounds(route);
     if (!map.getBounds().contains(routeBounds)) {
-      map.flyToBounds(routeBounds, { padding: [60, 60], duration: 0.6, maxZoom: 17 });
+      if (prefersReducedMotion()) map.fitBounds(routeBounds, { padding: [60, 60], maxZoom: 17, animate: false });
+      else map.flyToBounds(routeBounds, { padding: [60, 60], duration: 0.6, maxZoom: 17 });
     }
   }, [map, route]);
 
