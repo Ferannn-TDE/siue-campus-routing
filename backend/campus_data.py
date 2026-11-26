@@ -14,7 +14,7 @@ import math
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -23,16 +23,18 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 # Data classes
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class Building:
     """Represents a campus building or location node."""
+
     id: str
     name: str
     short_name: str
-    x: float          # Normalized 0-100 for SVG visualization (west=0, east=100)
-    y: float          # Normalized 0-100 for SVG visualization (north=0, south=100)
+    x: float  # Normalized 0-100 for SVG visualization (west=0, east=100)
+    y: float  # Normalized 0-100 for SVG visualization (north=0, south=100)
     building_type: str  # See CATEGORY_MAP values below
-    latitude: float   # Real GPS latitude (WGS-84)
+    latitude: float  # Real GPS latitude (WGS-84)
     longitude: float  # Real GPS longitude (WGS-84)
     elevation: float  # Elevation in meters above sea level
 
@@ -40,9 +42,10 @@ class Building:
 @dataclass
 class Edge:
     """Represents a walkway or road between two buildings."""
+
     source: str
     target: str
-    weight: float   # Estimated walking distance in meters
+    weight: float  # Estimated walking distance in meters
     path_type: str  # 'walkway' or 'road'
 
 
@@ -50,12 +53,12 @@ class Edge:
 # Category mapping: buildings.json → frontend display type
 # ---------------------------------------------------------------------------
 
-CATEGORY_MAP: Dict[str, str] = {
+CATEGORY_MAP: dict[str, str] = {
     "academic": "academic",
     "research": "research",
     "residence": "residential",
     "recreation": "recreation",
-    "student_services": "academic",   # MUC / ECC grouped with academic
+    "student_services": "academic",  # MUC / ECC grouped with academic
     "facility": "other",
     "landmark": "other",
     "parking": "parking",
@@ -66,6 +69,7 @@ CATEGORY_MAP: Dict[str, str] = {
 # ---------------------------------------------------------------------------
 # Distance utility
 # ---------------------------------------------------------------------------
+
 
 def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Geodesic distance in meters between two GPS coordinates."""
@@ -86,7 +90,8 @@ def calculate_distance(b1: Building, b2: Building) -> float:
 # Building loader
 # ---------------------------------------------------------------------------
 
-def _load_buildings() -> Dict[str, Building]:
+
+def _load_buildings() -> dict[str, Building]:
     """
     Parse buildings.json, normalize GPS coordinates to a 0-100 visualization
     grid, and return a dict keyed by building ID.
@@ -97,7 +102,7 @@ def _load_buildings() -> Dict[str, Building]:
       (5% padding on each axis so no building sits right on the SVG border)
     """
     data_path = DATA_DIR / "buildings.json"
-    with open(data_path, "r") as fh:
+    with open(data_path) as fh:
         raw_buildings = json.load(fh)["buildings"]
 
     lats = [b["latitude"] for b in raw_buildings]
@@ -114,7 +119,7 @@ def _load_buildings() -> Dict[str, Building]:
     lon_min -= lon_pad
     lon_max += lon_pad
 
-    buildings: Dict[str, Building] = {}
+    buildings: dict[str, Building] = {}
     for b in raw_buildings:
         x = round((b["longitude"] - lon_min) / (lon_max - lon_min) * 100, 2)
         y = round((lat_max - b["latitude"]) / (lat_max - lat_min) * 100, 2)
@@ -141,15 +146,14 @@ def _load_buildings() -> Dict[str, Building]:
 # Connectivity helpers
 # ---------------------------------------------------------------------------
 
-def _bfs_components(
-    node_ids: List[str], adj: Dict[str, List[str]]
-) -> List[List[str]]:
+
+def _bfs_components(node_ids: list[str], adj: dict[str, list[str]]) -> list[list[str]]:
     """Return list of connected components via BFS."""
     visited: set = set()
-    components: List[List[str]] = []
+    components: list[list[str]] = []
     for nid in node_ids:
         if nid not in visited:
-            comp: List[str] = []
+            comp: list[str] = []
             queue: deque = deque([nid])
             visited.add(nid)
             while queue:
@@ -167,7 +171,8 @@ def _bfs_components(
 # Edge generator
 # ---------------------------------------------------------------------------
 
-def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
+
+def _generate_edges(buildings: dict[str, Building]) -> list[Edge]:
     """
     Auto-generate campus edges using a two-phase strategy:
 
@@ -185,14 +190,14 @@ def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
       Roads (any parking endpoint) get a 10% penalty over raw distance to
       reflect that driving/walking along roads is less direct than footpaths.
     """
-    THRESHOLD = 600       # metres — comfortable campus walking distance
-    PARKING_THRESHOLD = 350   # tighter limit for parking-to-parking edges
-    MAX_PER_NODE = 6      # maximum edges per node to keep graph readable
+    THRESHOLD = 600  # metres — comfortable campus walking distance
+    PARKING_THRESHOLD = 350  # tighter limit for parking-to-parking edges
+    MAX_PER_NODE = 6  # maximum edges per node to keep graph readable
 
     b_list = list(buildings.values())
 
     # Pre-compute all pairwise distances (O(n²), fine for n=57)
-    dist_cache: Dict[Tuple[str, str], float] = {}
+    dist_cache: dict[tuple[str, str], float] = {}
     for i, b1 in enumerate(b_list):
         for j in range(i + 1, len(b_list)):
             b2 = b_list[j]
@@ -207,8 +212,8 @@ def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
     sorted_pairs = sorted(dist_cache.items(), key=lambda kv: kv[1])
 
     edge_set: set = set()
-    connection_count: Dict[str, int] = defaultdict(int)
-    edges: List[Edge] = []
+    connection_count: dict[str, int] = defaultdict(int)
+    edges: list[Edge] = []
 
     def _add_edge(id1: str, id2: str, dist: float) -> None:
         b1, b2 = buildings[id1], buildings[id2]
@@ -228,8 +233,7 @@ def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
         b1, b2 = buildings[id1], buildings[id2]
 
         # Extra restriction: parking ↔ parking needs tighter radius
-        if (b1.building_type == "parking" and b2.building_type == "parking"
-                and dist > PARKING_THRESHOLD):
+        if b1.building_type == "parking" and b2.building_type == "parking" and dist > PARKING_THRESHOLD:
             continue
 
         # Respect per-node degree cap
@@ -239,7 +243,7 @@ def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
         _add_edge(id1, id2, dist)
 
     # --- Phase 2: bridge disconnected components ---
-    adj_simple: Dict[str, List[str]] = defaultdict(list)
+    adj_simple: dict[str, list[str]] = defaultdict(list)
     for e in edges:
         adj_simple[e.source].append(e.target)
         adj_simple[e.target].append(e.source)
@@ -249,7 +253,7 @@ def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
 
     while len(components) > 1:
         best_dist = math.inf
-        best_pair: Tuple[str, str, float] | None = None
+        best_pair: tuple[str, str, float] | None = None
 
         comp_sets = [set(c) for c in components]
         # Find the cheapest cross-component edge
@@ -279,15 +283,16 @@ def _generate_edges(buildings: Dict[str, Building]) -> List[Edge]:
 # Module-level singletons (loaded once at import time)
 # ---------------------------------------------------------------------------
 
-BUILDINGS: Dict[str, Building] = _load_buildings()
-EDGES: List[Edge] = _generate_edges(BUILDINGS)
+BUILDINGS: dict[str, Building] = _load_buildings()
+EDGES: list[Edge] = _generate_edges(BUILDINGS)
 
 
 # ---------------------------------------------------------------------------
-# Public API (consumed by main.py and algorithms.py)
+# Public API (consumed by main.py)
 # ---------------------------------------------------------------------------
 
-def get_graph_data() -> Dict[str, Any]:
+
+def get_graph_data() -> dict[str, Any]:
     """Return graph nodes and edges in the format expected by the frontend."""
     nodes = [
         {
@@ -315,17 +320,28 @@ def get_graph_data() -> Dict[str, Any]:
     return {"nodes": nodes, "edges": edges_out}
 
 
-def get_adjacency_list() -> Dict[str, List[Tuple[str, float]]]:
-    """Bidirectional adjacency list used by all three pathfinding algorithms."""
-    adj: Dict[str, List[Tuple[str, float]]] = {bid: [] for bid in BUILDINGS}
+def get_adjacency_list() -> dict[str, list[tuple[str, float]]]:
+    """Bidirectional adjacency list with base (distance) weights."""
+    adj: dict[str, list[tuple[str, float]]] = {bid: [] for bid in BUILDINGS}
     for edge in EDGES:
         adj[edge.source].append((edge.target, edge.weight))
         adj[edge.target].append((edge.source, edge.weight))
     return adj
 
 
-# Building categories for the /api/buildings/categories endpoint
-BUILDING_CATEGORIES: Dict[str, List[str]] = {
+def path_distance(path: list[str]) -> float:
+    """Real walking distance in metres along ``path`` using the base edge weights."""
+    return sum(EDGE_WEIGHTS[(a, b)] for a, b in zip(path, path[1:], strict=False))
+
+
+BUILDING_NAMES: dict[str, str] = {bid: b.name for bid, b in BUILDINGS.items()}
+
+EDGE_WEIGHTS: dict[tuple[str, str], float] = {}
+for _e in EDGES:
+    EDGE_WEIGHTS[(_e.source, _e.target)] = _e.weight
+    EDGE_WEIGHTS[(_e.target, _e.source)] = _e.weight
+
+BUILDING_CATEGORIES: dict[str, list[str]] = {
     cat: [b.id for b in BUILDINGS.values() if b.building_type == cat]
     for cat in {b.building_type for b in BUILDINGS.values()}
 }

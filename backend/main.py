@@ -1,190 +1,179 @@
-"""
-SIUE Campus Routing API
+"""SIUE Campus Routing API (FastAPI)."""
 
-FastAPI backend providing:
-- Campus graph data
-- Three pathfinding algorithms with step-by-step execution
-- Algorithm comparison and statistics
-- Accessibility and schedule data
-- Preference-weighted routing (wheelchair, avoid-stairs, rush-hour avoidance)
-"""
+from __future__ import annotations
 
 import json
 import math
+import os
 from datetime import datetime
-from pathlib import Path
+from typing import Any, Literal
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
 
-from campus_data import DATA_DIR, get_graph_data, BUILDINGS, BUILDING_CATEGORIES, get_adjacency_list, EDGES
-from algorithms import (
-    dijkstra, floyd_warshall, run_all_algorithms,
-    ALGORITHM_INFO, AlgorithmResult
+from algorithms import ALGORITHM_INFO, ALGORITHMS, AlgorithmResult, Graph
+from campus_data import (
+    BUILDING_CATEGORIES,
+    BUILDING_NAMES,
+    BUILDINGS,
+    DATA_DIR,
+    EDGES,
+    get_adjacency_list,
+    get_graph_data,
+    path_distance,
 )
+
+API_VERSION = "2.1.0"
 
 app = FastAPI(
     title="SIUE Campus Routing API",
-    description="Multi-algorithm shortest path finding for SIUE campus navigation",
-    version="2.0.0"
+    description="Shortest-path routing (Dijkstra, Floyd-Warshall) over the SIUE campus graph",
+    version=API_VERSION,
 )
 
-# CORS configuration for Next.js frontend
+# Comma-separated list, e.g. "https://my-app.vercel.app,http://localhost:3000"
+DEFAULT_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001"
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-    ],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# ---------------------------------------------------------------------------
-# Load accessibility and schedule data once at startup
-# ---------------------------------------------------------------------------
-
-def _load_json(filename: str) -> dict:
-    data_path = DATA_DIR / filename
-    with open(data_path, "r") as fh:
+def _load_json(filename: str) -> dict[str, Any]:
+    with open(DATA_DIR / filename) as fh:
         return json.load(fh)
 
 
 _ACCESSIBILITY_RAW = _load_json("accessibility.json")
 _SCHEDULES_RAW = _load_json("schedules.json")
 
-# Index by building_id for O(1) lookup
-ACCESSIBILITY: Dict[str, dict] = {
-    b["building_id"]: b for b in _ACCESSIBILITY_RAW["buildings"]
-}
-SCHEDULES: Dict[str, dict] = {
-    b["building_id"]: b for b in _SCHEDULES_RAW["building_hours"]
-}
-RUSH_HOURS: List[dict] = _SCHEDULES_RAW["rush_hours"]
+ACCESSIBILITY: dict[str, dict[str, Any]] = {b["building_id"]: b for b in _ACCESSIBILITY_RAW["buildings"]}
+SCHEDULES: dict[str, dict[str, Any]] = {b["building_id"]: b for b in _SCHEDULES_RAW["building_hours"]}
+RUSH_HOURS: list[dict[str, Any]] = _SCHEDULES_RAW["rush_hours"]
+
+STAIR_PENALTY_M = 8.0  # extra cost per stair step when "avoid stairs" is on
 
 
 # ---------------------------------------------------------------------------
-# Preference-aware edge cost helpers
+# Preference-aware edge costs
 # ---------------------------------------------------------------------------
+
 
 def _time_to_minutes(t: str) -> int:
-    """Convert 'HH:MM' string to minutes since midnight. Returns -1 on error."""
+    """'HH:MM' -> minutes since midnight, or -1 if the string is malformed."""
     try:
         h, m = t.split(":")
         return int(h) * 60 + int(m)
-    except Exception:
+    except ValueError:
         return -1
 
 
-def _get_crowd_multiplier(departure_time: str) -> float:
-    """Return the crowd multiplier for a given departure time (HH:MM)."""
-    dep_min = _time_to_minutes(departure_time)
-    if dep_min < 0:
-        return 1.0
+def _active_rush_hour(departure_time: str) -> dict[str, Any] | None:
+    minute = _time_to_minutes(departure_time)
+    if minute < 0:
+        return None
     for rh in RUSH_HOURS:
-        start = _time_to_minutes(rh["start_time"])
-        end = _time_to_minutes(rh["end_time"])
-        if start <= dep_min <= end:
-            return rh.get("crowd_multiplier", 1.0)
-    return 1.0
+        if _time_to_minutes(rh["start_time"]) <= minute <= _time_to_minutes(rh["end_time"]):
+            return rh
+    return None
 
 
-def _building_stair_count(building_id: str) -> int:
-    """Return the minimum stair count at any accessible entrance for a building."""
-    info = ACCESSIBILITY.get(building_id)
-    if not info:
-        return 0
-    entrances = info.get("entrances", [])
-    if not entrances:
-        return 0
-    counts = [e.get("stairs_count", 0) for e in entrances]
-    return min(counts)
+def _crowd_multiplier(departure_time: str) -> float:
+    rush = _active_rush_hour(departure_time) if departure_time else None
+    return rush.get("crowd_multiplier", 1.0) if rush else 1.0
 
 
-def _building_wheelchair_accessible(building_id: str) -> bool:
-    info = ACCESSIBILITY.get(building_id)
-    if not info:
-        return True  # assume accessible if no data
-    return info.get("wheelchair_accessible", True)
+def _min_entrance_stairs(building_id: str) -> int:
+    entrances = ACCESSIBILITY.get(building_id, {}).get("entrances", [])
+    return min((e.get("stairs_count", 0) for e in entrances), default=0)
 
 
-def build_preference_adjacency(preferences: dict) -> Dict[str, List]:
-    """
-    Build an adjacency list with edge weights adjusted by user preferences.
+def _wheelchair_accessible(building_id: str) -> bool:
+    # Buildings with no accessibility record are assumed accessible.
+    return ACCESSIBILITY.get(building_id, {}).get("wheelchair_accessible", True)
 
-    Adjustments applied:
-      - wheelchair_only:  +9999m penalty on edges to/from non-accessible buildings
-      - avoid_stairs:     +(stairs_count * 8)m penalty per building on path
-      - departure_time:   multiply all weights by crowd multiplier for that time
-    """
-    wheelchair_only = preferences.get("wheelchair_only", False)
-    avoid_stairs = preferences.get("avoid_stairs", False)
-    max_stairs = preferences.get("max_stairs", 999)
-    departure_time = preferences.get("departure_time", "")
-
-    crowd_mult = _get_crowd_multiplier(departure_time) if departure_time else 1.0
-
-    adj: Dict[str, List] = {bid: [] for bid in BUILDINGS}
-
-    for edge in EDGES:
-        src, tgt, base_w = edge.source, edge.target, edge.weight
-        cost = base_w * crowd_mult
-
-        # Wheelchair penalty: hard block on inaccessible buildings
-        if wheelchair_only:
-            if not _building_wheelchair_accessible(src) or not _building_wheelchair_accessible(tgt):
-                cost += 9999.0
-
-        # Stair penalty
-        if avoid_stairs:
-            stairs_src = _building_stair_count(src)
-            stairs_tgt = _building_stair_count(tgt)
-            max_on_edge = max(stairs_src, stairs_tgt)
-            if max_on_edge > max_stairs:
-                cost += 9999.0
-            else:
-                cost += max_on_edge * 8.0  # 8m penalty per stair step
-
-        adj[src].append((tgt, round(cost, 1)))
-        adj[tgt].append((src, round(cost, 1)))
-
-    return adj
-
-
-# ---------------------------------------------------------------------------
-# Request / Response Models
-# ---------------------------------------------------------------------------
 
 class RoutePreferences(BaseModel):
     wheelchair_only: bool = False
     avoid_stairs: bool = False
     max_stairs: int = 999
-    departure_time: str = ""   # "HH:MM", e.g. "10:45"
+    departure_time: str = ""  # "HH:MM"; empty means no time preference
+
+    def is_default(self) -> bool:
+        return self == RoutePreferences()
+
+
+def build_preference_graph(prefs: RoutePreferences) -> Graph:
+    """Adjacency list whose weights are route *costs* adjusted for preferences.
+
+    * wheelchair_only: edges touching a non-accessible building are removed.
+    * avoid_stairs: edges touching a building whose easiest entrance has more
+      than ``max_stairs`` steps are removed; otherwise each stair adds
+      ``STAIR_PENALTY_M`` to the cost.
+    * departure_time: every cost is multiplied by the active rush-hour crowd
+      multiplier.
+    """
+    crowd = _crowd_multiplier(prefs.departure_time)
+    graph: dict[str, list[tuple[str, float]]] = {bid: [] for bid in BUILDINGS}
+
+    for edge in EDGES:
+        src, tgt = edge.source, edge.target
+        if prefs.wheelchair_only and not (_wheelchair_accessible(src) and _wheelchair_accessible(tgt)):
+            continue
+
+        cost = edge.weight * crowd
+        if prefs.avoid_stairs:
+            stairs = max(_min_entrance_stairs(src), _min_entrance_stairs(tgt))
+            if stairs > prefs.max_stairs:
+                continue
+            cost += stairs * STAIR_PENALTY_M
+
+        graph[src].append((tgt, cost))
+        graph[tgt].append((src, cost))
+
+    return graph
+
+
+def _no_path_message(prefs: RoutePreferences | None) -> str:
+    if prefs is None:
+        return "No path found"
+    if prefs.wheelchair_only:
+        return "No wheelchair-accessible path between these buildings"
+    if prefs.avoid_stairs and prefs.max_stairs < 999:
+        return f"No path with at most {prefs.max_stairs} stairs per building"
+    return "No path found"
+
+
+# ---------------------------------------------------------------------------
+# Request / response models
+# ---------------------------------------------------------------------------
 
 
 class PathRequest(BaseModel):
     start: str
     end: str
-    algorithm: Optional[str] = None
-    preferences: Optional[RoutePreferences] = None
+    algorithm: str | None = None
+    preferences: RoutePreferences | None = None
 
 
 class PathResponse(BaseModel):
     algorithm: str
-    path: List[str]
-    pathNames: List[str]
-    totalDistance: float
+    path: list[str]
+    pathNames: list[str]
+    totalDistance: float  # real walking distance in metres
+    routeCost: float  # weighted cost the algorithm minimised (== totalDistance with no preferences)
     executionTimeMs: float
     nodesVisited: int
     edgesRelaxed: int
     success: bool
     errorMessage: str = ""
-    steps: List[Dict[str, Any]]
+    steps: list[dict[str, Any]]
     crowdMultiplier: float = 1.0
     preferencesApplied: bool = False
 
@@ -193,110 +182,111 @@ class ComparisonResponse(BaseModel):
     dijkstra: PathResponse
     floydWarshall: PathResponse
     winner: str
-    summary: Dict[str, Any]
+    summary: dict[str, Any]
 
 
-# ---------------------------------------------------------------------------
-# Conversion helper
-# ---------------------------------------------------------------------------
-
-def result_to_response(result: AlgorithmResult, crowd_mult: float = 1.0, prefs_applied: bool = False) -> PathResponse:
+def _to_response(result: AlgorithmResult, prefs: RoutePreferences | None, crowd: float) -> PathResponse:
+    error = result.error_message
+    if not result.success and error == "No path found":
+        error = _no_path_message(prefs)
     return PathResponse(
         algorithm=result.algorithm_name,
         path=result.path,
         pathNames=result.path_names,
-        totalDistance=round(result.total_distance, 1),
+        totalDistance=round(path_distance(result.path), 1) if result.success else 0.0,
+        routeCost=round(result.route_cost, 1),
         executionTimeMs=round(result.execution_time_ms, 3),
         nodesVisited=result.nodes_visited,
         edgesRelaxed=result.edges_relaxed,
         success=result.success,
-        errorMessage=result.error_message,
+        errorMessage=error,
         steps=result.steps,
-        crowdMultiplier=round(crowd_mult, 2),
-        preferencesApplied=prefs_applied,
+        crowdMultiplier=round(crowd, 2),
+        preferencesApplied=prefs is not None,
     )
 
 
+def _run(algorithm: str, request: PathRequest) -> PathResponse:
+    """Run one algorithm, applying preferences only if they differ from defaults."""
+    prefs = request.preferences if request.preferences and not request.preferences.is_default() else None
+    graph = build_preference_graph(prefs) if prefs else get_adjacency_list()
+    crowd = _crowd_multiplier(prefs.departure_time) if prefs else 1.0
+    result = ALGORITHMS[algorithm](graph, request.start, request.end, names=BUILDING_NAMES)
+    return _to_response(result, prefs, crowd)
+
+
 # ---------------------------------------------------------------------------
-# Standard endpoints
+# Graph and metadata endpoints
 # ---------------------------------------------------------------------------
 
+
 @app.get("/")
-async def root():
-    return {"status": "ok", "message": "SIUE Campus Routing API", "version": "2.0.0"}
+async def root() -> dict[str, str]:
+    return {"status": "ok", "message": "SIUE Campus Routing API", "version": API_VERSION}
 
 
 @app.get("/api/graph")
-async def get_graph():
+async def get_graph() -> dict[str, Any]:
     return get_graph_data()
 
 
 @app.get("/api/buildings")
-async def get_buildings():
-    buildings = []
-    for bid, building in BUILDINGS.items():
-        buildings.append({
-            "id": bid,
-            "name": building.name,
-            "shortName": building.short_name,
-            "type": building.building_type,
-            "x": building.x,
-            "y": building.y,
-            "latitude": building.latitude,
-            "longitude": building.longitude,
-            "elevation": building.elevation,
-        })
-    return {"buildings": buildings}
+async def get_buildings() -> dict[str, Any]:
+    return {
+        "buildings": [
+            {
+                "id": bid,
+                "name": b.name,
+                "shortName": b.short_name,
+                "type": b.building_type,
+                "x": b.x,
+                "y": b.y,
+                "latitude": b.latitude,
+                "longitude": b.longitude,
+                "elevation": b.elevation,
+            }
+            for bid, b in BUILDINGS.items()
+        ]
+    }
 
 
 @app.get("/api/buildings/categories")
-async def get_building_categories():
+async def get_building_categories() -> dict[str, Any]:
     return {
         "categories": BUILDING_CATEGORIES,
-        "counts": {cat: len(ids) for cat, ids in BUILDING_CATEGORIES.items()}
+        "counts": {cat: len(ids) for cat, ids in BUILDING_CATEGORIES.items()},
     }
 
 
 @app.get("/api/algorithms")
-async def get_algorithms():
+async def get_algorithms() -> dict[str, Any]:
     return {"algorithms": ALGORITHM_INFO}
 
 
 # ---------------------------------------------------------------------------
-# Accessibility endpoint
+# Accessibility and schedule endpoints
 # ---------------------------------------------------------------------------
 
+
 @app.get("/api/accessibility")
-async def get_accessibility():
-    """
-    Return accessibility information for all mapped buildings.
-    Includes elevator counts, wheelchair accessibility, entrance stair counts,
-    ramp slopes, and an overall accessibility rating (1-10).
-    """
+async def get_accessibility() -> dict[str, Any]:
     return {
         "buildings": list(ACCESSIBILITY.values()),
         "total": len(ACCESSIBILITY),
-        "standards": _ACCESSIBILITY_RAW["metadata"].get("accessibility_standards", {})
+        "standards": _ACCESSIBILITY_RAW["metadata"].get("accessibility_standards", {}),
     }
 
 
 @app.get("/api/accessibility/{building_id}")
-async def get_building_accessibility(building_id: str):
+async def get_building_accessibility(building_id: str) -> dict[str, Any]:
     info = ACCESSIBILITY.get(building_id)
     if not info:
         raise HTTPException(status_code=404, detail=f"No accessibility data for building: {building_id}")
     return info
 
 
-# ---------------------------------------------------------------------------
-# Schedule endpoint
-# ---------------------------------------------------------------------------
-
 @app.get("/api/schedules")
-async def get_schedules():
-    """
-    Return building hours and rush hour schedule for all buildings.
-    """
+async def get_schedules() -> dict[str, Any]:
     return {
         "building_hours": list(SCHEDULES.values()),
         "rush_hours": RUSH_HOURS,
@@ -306,182 +296,101 @@ async def get_schedules():
 
 
 @app.get("/api/schedules/rush-hours")
-async def get_rush_hours():
+async def get_rush_hours() -> dict[str, Any]:
     return {"rush_hours": RUSH_HOURS}
 
 
 @app.get("/api/schedules/status")
-async def get_schedule_status(time: Optional[str] = None):
-    """
-    Get current (or specified) schedule status: which rush hour is active,
-    crowd multiplier, and open/closed status for key buildings.
-    time format: HH:MM (24h)
-    """
+async def get_schedule_status(time: str | None = None) -> dict[str, Any]:
+    """Rush-hour status for ``time`` (HH:MM, 24h), defaulting to the server's current time."""
     check_time = time or datetime.now().strftime("%H:%M")
-    crowd_mult = _get_crowd_multiplier(check_time)
-
-    active_rush = None
-    dep_min = _time_to_minutes(check_time)
-    for rh in RUSH_HOURS:
-        if _time_to_minutes(rh["start_time"]) <= dep_min <= _time_to_minutes(rh["end_time"]):
-            active_rush = rh
-            break
-
+    active = _active_rush_hour(check_time)
     return {
         "time": check_time,
-        "crowd_multiplier": crowd_mult,
-        "active_rush_hour": active_rush,
-        "is_rush_hour": active_rush is not None,
+        "crowd_multiplier": active.get("crowd_multiplier", 1.0) if active else 1.0,
+        "active_rush_hour": active,
+        "is_rush_hour": active is not None,
     }
 
 
 # ---------------------------------------------------------------------------
-# Path-finding endpoints (with optional preferences)
+# Routing endpoints
 # ---------------------------------------------------------------------------
 
-@app.post("/api/path", response_model=PathResponse)
-async def find_path(request: PathRequest):
-    """
-    Find shortest path. If preferences are provided, edge weights are adjusted
-    for wheelchair accessibility, stair avoidance, and crowd level.
-    """
-    algorithm = request.algorithm or "dijkstra"
-    prefs = request.preferences
-    prefs_dict = prefs.model_dump() if prefs else {}
-    prefs_applied = bool(prefs) and any(prefs_dict.values())
 
-    crowd_mult = _get_crowd_multiplier(prefs_dict.get("departure_time", "")) if prefs_applied else 1.0
-
-    if prefs_applied:
-        custom_adj = build_preference_adjacency(prefs_dict)
-    else:
-        custom_adj = None
-
-    if algorithm == "dijkstra":
-        result = dijkstra(request.start, request.end, custom_adj=custom_adj)
-    elif algorithm == "floydWarshall":
-        result = floyd_warshall(request.start, request.end, custom_adj=custom_adj)
-    else:
+def _check_algorithm(algorithm: str) -> None:
+    if algorithm not in ALGORITHMS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unknown algorithm: {algorithm}. Use 'dijkstra' or 'floydWarshall'",
+            detail=f"Unknown algorithm: {algorithm}. Use one of: {', '.join(ALGORITHMS)}",
         )
 
-    return result_to_response(result, crowd_mult, prefs_applied)
+
+@app.post("/api/path", response_model=PathResponse)
+async def find_path(request: PathRequest) -> PathResponse:
+    algorithm = request.algorithm or "dijkstra"
+    _check_algorithm(algorithm)
+    return _run(algorithm, request)
 
 
 @app.post("/api/compare", response_model=ComparisonResponse)
-async def compare_algorithms(request: PathRequest):
-    """
-    Run all three algorithms and compare performance.
-    Preferences are applied identically to all three.
-    """
-    prefs = request.preferences
-    prefs_dict = prefs.model_dump() if prefs else {}
-    prefs_applied = bool(prefs) and any(prefs_dict.values())
-    crowd_mult = _get_crowd_multiplier(prefs_dict.get("departure_time", "")) if prefs_applied else 1.0
+async def compare_algorithms(request: PathRequest) -> ComparisonResponse:
+    """Run both algorithms with identical preferences and compare them."""
+    d = _run("dijkstra", request)
+    fw = _run("floydWarshall", request)
+    both_ok = d.success and fw.success
 
-    custom_adj = build_preference_adjacency(prefs_dict) if prefs_applied else None
-
-    results = run_all_algorithms(request.start, request.end, custom_adj=custom_adj)
-
-    dijkstra_resp = result_to_response(results["dijkstra"], crowd_mult, prefs_applied)
-    floyd_resp = result_to_response(results["floydWarshall"], crowd_mult, prefs_applied)
-
-    valid_results = []
-    if dijkstra_resp.success:
-        valid_results.append(("dijkstra", dijkstra_resp))
-    if floyd_resp.success:
-        valid_results.append(("floydWarshall", floyd_resp))
-
-    winner = min(valid_results, key=lambda x: x[1].nodesVisited)[0] if valid_results else "none"
+    def fewest(metric: Literal["executionTimeMs", "nodesVisited"]) -> str:
+        if not both_ok:
+            return "none"
+        return "dijkstra" if getattr(d, metric) <= getattr(fw, metric) else "floydWarshall"
 
     summary = {
-        "allPathsEqual": (
-            dijkstra_resp.totalDistance == floyd_resp.totalDistance
-            if all(r.success for r in [dijkstra_resp, floyd_resp])
-            else False
-        ),
-        "fastestExecution": min(
-            [
-                ("dijkstra", dijkstra_resp.executionTimeMs),
-                ("floydWarshall", floyd_resp.executionTimeMs),
-            ],
-            key=lambda x: x[1],
-        )[0]
-        if valid_results
-        else "none",
-        "fewestNodesVisited": min(
-            [
-                ("dijkstra", dijkstra_resp.nodesVisited),
-                ("floydWarshall", floyd_resp.nodesVisited),
-            ],
-            key=lambda x: x[1],
-        )[0]
-        if valid_results
-        else "none",
-        "analysis": generate_analysis(dijkstra_resp, floyd_resp),
-        "crowdMultiplier": crowd_mult,
-        "preferencesApplied": prefs_applied,
+        "allPathsEqual": both_ok and math.isclose(d.routeCost, fw.routeCost, abs_tol=0.05),
+        "fastestExecution": fewest("executionTimeMs"),
+        "fewestNodesVisited": fewest("nodesVisited"),
+        "analysis": _analysis(d, fw),
+        "crowdMultiplier": d.crowdMultiplier,
+        "preferencesApplied": d.preferencesApplied,
     }
-
-    return ComparisonResponse(
-        dijkstra=dijkstra_resp,
-        floydWarshall=floyd_resp,
-        winner=winner,
-        summary=summary,
-    )
+    return ComparisonResponse(dijkstra=d, floydWarshall=fw, winner=fewest("nodesVisited"), summary=summary)
 
 
-def generate_analysis(dijkstra: PathResponse, floyd: PathResponse) -> str:
-    if not all([dijkstra.success, floyd.success]):
-        return "One or more algorithms failed to find a path."
+def _analysis(d: PathResponse, fw: PathResponse) -> str:
+    if not (d.success and fw.success):
+        return d.errorMessage or fw.errorMessage or "One or more algorithms failed to find a path."
 
-    analysis_parts = []
-
-    if dijkstra.totalDistance == floyd.totalDistance:
-        analysis_parts.append(
-            f"Both algorithms found the same optimal path of {dijkstra.totalDistance}m."
-        )
+    parts = []
+    if math.isclose(d.routeCost, fw.routeCost, abs_tol=0.05):
+        parts.append(f"Both algorithms found an optimal path of {d.totalDistance}m.")
     else:
-        analysis_parts.append(
-            "Path distances differ slightly between Dijkstra and Floyd-Warshall, "
-            "which may indicate numerical or modelling differences."
-        )
-
-    if dijkstra.nodesVisited != floyd.nodesVisited:
-        analysis_parts.append(
-            f"Dijkstra visited {dijkstra.nodesVisited} nodes, while Floyd-Warshall "
-            f"considered {floyd.nodesVisited} nodes as part of its all-pairs computation."
-        )
-
-    times = [
-        ("Dijkstra", dijkstra.executionTimeMs),
-        ("Floyd-Warshall", floyd.executionTimeMs),
-    ]
-    fastest = min(times, key=lambda x: x[1])
-    analysis_parts.append(f"{fastest[0]} was the faster algorithm at {fastest[1]:.3f}ms.")
-
-    return " ".join(analysis_parts)
+        parts.append("Dijkstra and Floyd-Warshall returned different route costs, which indicates a bug.")
+    parts.append(
+        f"Dijkstra settled {d.nodesVisited} nodes and made {d.edgesRelaxed} relaxation checks; "
+        f"Floyd-Warshall used all {fw.nodesVisited} nodes and made {fw.edgesRelaxed}."
+    )
+    faster = (
+        ("Dijkstra", d.executionTimeMs)
+        if d.executionTimeMs <= fw.executionTimeMs
+        else ("Floyd-Warshall", fw.executionTimeMs)
+    )
+    parts.append(f"{faster[0]} was faster at {faster[1]:.3f}ms.")
+    return " ".join(parts)
 
 
 @app.get("/api/path/steps/{algorithm}")
-async def get_algorithm_steps(algorithm: str, start: str, end: str):
-    if algorithm == "dijkstra":
-        result = dijkstra(start, end)
-    elif algorithm == "floydWarshall":
-        result = floyd_warshall(start, end)
-    else:
-        raise HTTPException(status_code=400, detail=f"Unknown algorithm: {algorithm}")
-
+async def get_algorithm_steps(algorithm: str, start: str, end: str) -> dict[str, Any]:
+    _check_algorithm(algorithm)
+    result = ALGORITHMS[algorithm](get_adjacency_list(), start, end, names=BUILDING_NAMES)
     return {
         "algorithm": algorithm,
         "totalSteps": len(result.steps),
         "steps": result.steps,
-        "success": result.success
+        "success": result.success,
     }
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
