@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: siue-campus-routing-api
+    runtime: python
+    plan: free
+    region: ohio
+    # Built from the repo root so data/ (read via ../data from backend/) is present at runtime.
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+    # GET / returns a static {"status": "ok"} without touching the graph.
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.14
+      # The frontend's URL(s), comma-separated. Entered in the Render dashboard, not stored here.
+      - key: CORS_ORIGINS
+        sync: false

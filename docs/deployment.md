@@ -6,15 +6,22 @@ The frontend is a static Next.js app, and the backend is a stateless FastAPI ser
 
 ## Backend on Render (or Fly.io)
 
-Create a **Web Service** from the repository. Leave the root directory at the repo root, because the backend reads `../data/`.
+The repo has a Render Blueprint, [`render.yaml`](../render.yaml). In the Render dashboard choose **New → Blueprint**, connect the repository, and Render creates the service from it. It asks for `CORS_ORIGINS` once, at creation.
+
+The Blueprint sets:
 
 | Setting | Value |
 |---|---|
-| Runtime | Python 3.11+ |
+| Plan, region | free, Ohio |
+| Root directory | repo root (the backend reads `../data/`, so it must not be `backend/`) |
+| Python | `PYTHON_VERSION=3.11.14` (Render needs a full version for this variable) |
 | Build command | `pip install -r backend/requirements.txt` |
 | Start command | `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT` |
-| Health check path | `/` |
-| Env var `CORS_ORIGINS` | your frontend URL, e.g. `https://siue-campus-routing.vercel.app` (comma-separated for several) |
+| Health check path | `/` (a static `{"status": "ok"}`) |
+| Auto-deploy | on every commit to the connected branch |
+| Env var `CORS_ORIGINS` | your frontend URL, e.g. `https://siue-campus-routing.vercel.app` (comma-separated for several), entered in the dashboard |
+
+`CORS_ORIGINS` is prompted for only when the Blueprint is first created. To change it later, edit it under the service's **Environment** tab and save with a redeploy.
 
 On Fly.io, use the same commands in a small Dockerfile based on `python:3.11-slim`. Copy both `backend/` and `data/` into the image.
 
