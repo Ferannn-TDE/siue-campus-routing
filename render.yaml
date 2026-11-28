@@ -10,6 +10,12 @@ services:
     # GET / returns a static {"status": "ok"} without touching the graph.
     healthCheckPath: /
     autoDeployTrigger: commit
+    # Only these paths trigger a redeploy; frontend and docs commits are skipped.
+    buildFilter:
+      paths:
+        - backend/**
+        - data/**
+        - render.yaml
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.14

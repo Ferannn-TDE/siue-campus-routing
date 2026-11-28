@@ -18,7 +18,7 @@ The Blueprint sets:
 | Build command | `pip install -r backend/requirements.txt` |
 | Start command | `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT` |
 | Health check path | `/` (a static `{"status": "ok"}`) |
-| Auto-deploy | on every commit to the connected branch |
+| Auto-deploy | on commits to the connected branch that touch `backend/`, `data/` or `render.yaml` (a `buildFilter`); frontend and docs commits don't redeploy it |
 | Env var `CORS_ORIGINS` | your frontend URL, e.g. `https://siue-campus-routing.vercel.app` (comma-separated for several), entered in the dashboard |
 
 `CORS_ORIGINS` is prompted for only when the Blueprint is first created. To change it later, edit it under the service's **Environment** tab and save with a redeploy.
