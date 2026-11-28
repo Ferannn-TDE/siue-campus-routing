@@ -1,6 +1,6 @@
 # SIUE Campus Routing: Algorithm Visualizer
 
-**Live demo: TBD**
+**Live demo: [siue-campus-routing.vercel.app](https://siue-campus-routing.vercel.app)** (the backend sleeps when idle, so the first load can take up to a minute)
 
 [![CI](https://github.com/Ferannn-TDE/siue-campus-routing/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferannn-TDE/siue-campus-routing/actions/workflows/ci.yml)
 

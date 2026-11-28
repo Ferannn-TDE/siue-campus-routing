@@ -1,6 +1,6 @@
 # Deployment notes
 
-These notes describe one way to host the app. They are untested: the project is not currently deployed.
+These notes describe how the [live demo](https://siue-campus-routing.vercel.app) is hosted: the backend on Render's free plan and the frontend on Vercel.
 
 The frontend is a static Next.js app, and the backend is a stateless FastAPI service that loads `data/*.json` at startup. They can be hosted separately.
 
