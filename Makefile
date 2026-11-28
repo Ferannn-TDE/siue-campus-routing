@@ -2,7 +2,7 @@ PYTHON ?= python3
 VENV := .venv
 PY := $(VENV)/bin/python
 
-.PHONY: install dev backend frontend test e2e lint experiment clean
+.PHONY: install dev backend frontend test e2e e2e-prod lint experiment clean
 
 ## install: create .venv, install backend and frontend dependencies
 install:
@@ -25,9 +25,13 @@ test:
 	$(PY) -m pytest
 	cd frontend && npm test
 
-## e2e: browser layout checks at 375px in your installed Chrome (needs `make dev` running)
+## e2e: browser checks at 375px in your installed Chrome (needs `make dev` running)
 e2e:
 	cd frontend && npm run test:e2e
+
+## e2e-prod: the same checks against a production build on :3001 (builds first; starts the backend if it isn't running)
+e2e-prod:
+	cd frontend && E2E_PROD=1 npm run test:e2e
 
 ## lint: ruff + ESLint
 lint:
@@ -40,4 +44,4 @@ experiment:
 	$(PY) backend/run_experiment.py
 
 clean:
-	rm -rf $(VENV) frontend/node_modules frontend/.next .pytest_cache
+	rm -rf $(VENV) frontend/node_modules frontend/.next frontend/.next-e2e .pytest_cache

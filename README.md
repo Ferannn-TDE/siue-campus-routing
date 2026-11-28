@@ -176,7 +176,8 @@ Deployment notes (Vercel + Render) are in [`docs/deployment.md`](docs/deployment
 ```bash
 make test        # pytest (106 tests) and Vitest (54 tests)
 make lint        # ruff check + ruff format --check + ESLint
-make e2e         # Playwright layout check at 375px; needs `make dev` running and Chrome installed
+make e2e         # Playwright checks at 375px (layout, map styles); needs `make dev` running and Chrome installed
+make e2e-prod    # the same checks against a production build on :3001 (catches bugs dev's Strict Mode hides)
 cd frontend && npm run build
 ```
 
@@ -242,7 +243,7 @@ frontend/
   src/components/     Leaflet map, combobox, step player, state panel, race view, bottom sheet
   src/lib/            API client, URL state, playback, race clock, theme; unit tests beside each module
   src/types/index.ts  Shared types
-  e2e/                Playwright phone-layout check
+  e2e/                Playwright checks (phone layout, map styles)
 ```
 
 ## Limitations
