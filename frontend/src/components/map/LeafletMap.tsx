@@ -115,6 +115,11 @@ export default function LeafletMap({
       <Viewport bounds={bounds} route={routeLatLngs} />
       {sync && <SyncView sync={sync} />}
 
+      {/*
+        className and interactive go in as direct props, not pathOptions: react-leaflet
+        applies pathOptions later through setStyle(), which Leaflet ignores for both.
+        Dev hid this because Strict Mode re-adds each layer.
+      */}
       {edges.map((e) => {
         const a = byId.get(e.source);
         const b = byId.get(e.target);
@@ -123,7 +128,8 @@ export default function LeafletMap({
           <Polyline
             key={`${e.source}-${e.target}`}
             positions={[pos(a), pos(b)]}
-            pathOptions={{ className: 'graph-edge', interactive: false }}
+            className="graph-edge"
+            interactive={false}
           />
         );
       })}
@@ -140,7 +146,9 @@ export default function LeafletMap({
             key={`${n.id}:${state}`}
             center={pos(n)}
             radius={RADIUS[state]}
-            pathOptions={{ className: `node node-${state}`, fillOpacity: 1, opacity: 1 }}
+            className={`node node-${state}`}
+            fillOpacity={1}
+            opacity={1}
             eventHandlers={{ click: () => onNodeClick(n.id) }}
           >
             <Tooltip direction="top" offset={[0, -6]} className="building-tooltip">
@@ -191,7 +199,7 @@ function RouteLine({ positions, animate }: { positions: LatLngExpression[]; anim
     return () => el.removeEventListener('transitionend', clear);
   }, [animate]);
 
-  return <Polyline ref={ref} positions={positions} pathOptions={{ className: 'route-line', interactive: false }} />;
+  return <Polyline ref={ref} positions={positions} className="route-line" interactive={false} />;
 }
 
 /**
